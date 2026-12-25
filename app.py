@@ -33,6 +33,7 @@ import collections
 import binascii
 import io
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -410,8 +411,94 @@ def resolve_model(name: str | None, default: str = "muse-image") -> str:
 
 
 # ------------------------- 鉴权 -------------------------
-def auth(authorization: str | None = Header(default=None),
+
+# Login panel admin memakai username + sandi (WEB_ADMIN_* di .env, hash
+# pbkdf2), bukan API key. API key tetap untuk klien API /v1 dan server-side.
+# Panel admin memakai flag sendiri agar gerbang voucher museimam
+# (WEB_REQUIRE_LOGIN=1) tidak mengunci panel musebot1.
+WEB_REQUIRE_LOGIN = os.environ.get("MUSE2API_PANEL_REQUIRE_LOGIN", "0") == "1"
+WEB_ADMIN_USERNAME = os.environ.get("WEB_ADMIN_USERNAME", "imam").strip().lower()
+WEB_ADMIN_PASSWORD_SALT = os.environ.get("WEB_ADMIN_PASSWORD_SALT", "")
+WEB_ADMIN_PASSWORD_HASH = os.environ.get("WEB_ADMIN_PASSWORD_HASH", "")
+ADMIN_SESSION_COOKIE = "muse2api_admin_session"
+ADMIN_SESSION_TTL = 7 * 24 * 3600
+_admin_login_attempts: dict[str, list[float]] = {}
+
+
+def _admin_session_secret() -> bytes:
+    return hashlib.sha256(
+        f"muse2api-admin-session:{CFG.api_key}:{WEB_ADMIN_PASSWORD_HASH}".encode()
+    ).digest()
+
+
+def _make_admin_session(username: str) -> str:
+    payload = base64.urlsafe_b64encode(json.dumps(
+        {"u": username, "exp": int(time.time()) + ADMIN_SESSION_TTL}
+    ).encode()).decode().rstrip("=")
+    sig = hmac.new(_admin_session_secret(), payload.encode(), hashlib.sha256).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def _valid_admin_session(request: Request) -> bool:
+    token = request.cookies.get(ADMIN_SESSION_COOKIE, "")
+    if "." not in token:
+        return False
+    payload, sig = token.rsplit(".", 1)
+    expected = hmac.new(_admin_session_secret(), payload.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        return False
+    try:
+        data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except Exception:
+        return False
+    return data.get("u") == WEB_ADMIN_USERNAME and float(data.get("exp", 0)) > time.time()
+
+
+class AdminLoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/admin/login")
+def admin_login(req: AdminLoginRequest, request: Request):
+    ip = request.client.host if request.client else "?"
+    now = time.time()
+    attempts = [x for x in _admin_login_attempts.get(ip, []) if now - x < 300]
+    if len(attempts) >= 10:
+        raise HTTPException(429, "Terlalu banyak percobaan login, tunggu beberapa menit")
+    attempts.append(now)
+    _admin_login_attempts[ip] = attempts
+    username = req.username.strip().lower()
+    ok = False
+    if username == WEB_ADMIN_USERNAME and WEB_ADMIN_PASSWORD_HASH:
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", req.password.strip().encode(),
+            bytes.fromhex(WEB_ADMIN_PASSWORD_SALT), 200_000).hex()
+        ok = hmac.compare_digest(digest, WEB_ADMIN_PASSWORD_HASH)
+    if not ok:
+        raise HTTPException(401, "Username atau sandi salah")
+    resp = JSONResponse({"ok": True, "username": username})
+    secure = request.headers.get("x-forwarded-proto", "").lower() == "https" \
+        or request.url.scheme == "https"
+    resp.set_cookie(ADMIN_SESSION_COOKIE, _make_admin_session(username),
+                    max_age=ADMIN_SESSION_TTL, httponly=True, samesite="lax",
+                    secure=secure, path="/")
+    return resp
+
+
+@app.post("/admin/logout")
+def admin_logout():
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(ADMIN_SESSION_COOKIE, path="/")
+    return resp
+
+def auth(request: Request,
+         authorization: str | None = Header(default=None),
          x_api_key: str | None = Header(default=None, alias="x-api-key")):
+    if not WEB_REQUIRE_LOGIN and request.url.path.startswith("/admin"):
+        return True
+    if _valid_admin_session(request):
+        return True
     if not CFG.api_key:
         return True
     token = ""

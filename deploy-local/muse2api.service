@@ -1,0 +1,19 @@
+[Unit]
+Description=muse2api API Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/hatch/workspace/repos/yusimmuse2api-bot
+EnvironmentFile=/home/hatch/workspace/repos/yusimmuse2api-bot/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=HOME=/home/hatch
+ExecStart=/home/hatch/workspace/repos/yusimmuse2api-bot/venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 18610
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+KillMode=control-group
+
+[Install]
+WantedBy=default.target

@@ -72,3 +72,18 @@ Thumbs.db
 
 # Independent generation queue settings
 data/generation-queue.json
+data/web_users.json
+data/web_chats.json
+data/.webapp_secret
+deploy-local/.proxy_env
+data/web_proxies.json
+data/web_gdrive.json
+data/web_vouchers.json
+data/web_history.json
+deploy-local/bin/
+deploy-local/build/
+deploy-local/shots/
+deploy-local/cloudflared/.cloudflared/
+deploy-local/proxychains.conf
+deploy-local/proton-runtime.ovpn
+deploy-local/*.pid

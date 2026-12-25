@@ -52,3 +52,60 @@ systemctl --user start muse2api.service muse2api-bot.service
 - [GENERATION_QUEUE.md](GENERATION_QUEUE.md) — Cara kerja antrean & batas waktu generasi
 - [VERSION_REPORTING.md](VERSION_REPORTING.md) — Pelaporan versi & pembaruan
 - [extension/README.md](extension/README.md) — Pemasangan ekstensi Chrome impor cookie
+
+---
+
+## Halaman Web Pengganti Bot Telegram (`webapp.py`)
+
+Selain bot Telegram, fitur user kini tersedia sebagai halaman web
+(`webapp.py` + `web_ui.html`, Bahasa Indonesia, ramah HP):
+
+- **Jalankan**: `venv/bin/python -m uvicorn webapp:app --host 127.0.0.1 --port 18611`
+  (di server ini sebagai service `museimam-web.service`, publik di
+  https://museimam.xzm.web.id lewat Cloudflare Tunnel yang sama dengan panel admin).
+- **Gerbang kode akses (voucher)**: `WEB_REQUIRE_LOGIN=1` di `.env` membuat
+  pengunjung museimam harus memasukkan kode 12 digit. Admin masuk dengan
+  kode admin (hanya hash sha256-nya di `WEB_ADMIN_CODE_HASH`), lalu dari menu
+  **Billing & Akses** bisa generate voucher (preset 1 jam / 1 hari /
+  7 hari / 30 hari / permanen, maks 50 sekali generate) untuk diberikan ke
+  orang lain. Durasi adalah *waktu aktif*: hanya berkurang selama pemakai
+  aktif, terjeda penuh saat logout, dan terjeda setelah 10 menit tanpa
+  aktivitas (pengurangan per jeda idle maks 10 menit). Kode yang sama bisa
+  dipakai masuk lagi selama sisa waktu masih ada, dengan satu sesi aktif
+  (login baru menginvalidasi sesi lama). Voucher bisa dicabut kapan saja. Data voucher di
+  `data/web_vouchers.json` (chmod 600, tidak masuk git). Panel musebot1
+  memakai flag terpisah `MUSE2API_PANEL_REQUIRE_LOGIN` (default 0 = terbuka).
+  API `/v1` tetap memakai API key.
+- **Login panel admin** (`admin.html`): username `WEB_ADMIN_USERNAME` + sandi admin web yang sama (hash di `.env`), bukan API key. API key tetap untuk klien API `/v1`.
+- **Auth/Billing**: user daftar username+password, status awal *pending*.
+  Admin login dengan `WEB_ADMIN_USERNAME` dan password admin web
+  (hash-nya di `WEB_ADMIN_PASSWORD_SALT`/`WEB_ADMIN_PASSWORD_HASH` pada `.env`,
+  bukan API key), lalu
+  menyetujui user dari menu **Billing & Akses** dengan preset 1 jam / 1 hari /
+  7 hari / 30 hari / permanen, atau mencabut akses. Data user di
+  `data/web_users.json` (hash pbkdf2, tidak masuk git).
+- **Semua fitur bot sudah diporting ke web**: Chat AI (riwayat per user +
+  Reset Chat), Buat Gambar dan Buat Video (prompt, rasio/durasi, gambar
+  referensi, polling, Stop Proses, unduh hasil; hasil tersimpan per pemilik
+  di menu **Riwayat Hasil** — `data/web_history.json` chmod 600 — tidak
+  hilang saat refresh/logout, bisa diunduh ulang atau dihapus), **Login Akun (OTP)**
+  (satu/banyak email, job background + progres + stop), **Storyboard/Serial**
+  (buat manual/AI, edit & tambah episode, foto referensi, render per
+  episode/semua, audit QC, gabung ffmpeg + unduh), **Studio Narasi**
+  (upload audio, transkrip faster-whisper, segmen + Sisipan Kisah, render,
+  audit QC, gabung + unduh), Buat Email Baru, Daftar Akun, Status Server,
+  **VPN OpenVPN** (upload/hapus profil .ovpn, auth global/per profil,
+  hubungkan/putuskan + status IP; butuh paket `openvpn` di server),
+  **Proxy HTTP/SOCKS5** (simpan/tes/pasang global/per akun/hapus, password
+  tidak pernah dikirim ke browser), **Google Drive** (status rclone, hubungkan
+  via token `rclone authorize "drive"`, folder/auto-upload, upload video
+  server/file + riwayat), Cek IP Server, Panduan, Billing & Akses.
+  Proyek storyboard/narasi memakai penyimpanan `data/` yang sama dengan bot,
+  jadi proyek dari bot tampil juga di web dan sebaliknya. Di web, proyek
+  terpisah per pemilik (field `owner` = sesi pembuat, mis. `voucher:<id>`):
+  pemakai voucher hanya melihat/mengakses proyeknya sendiri (proyek orang
+  lain = 404, termasuk download/render/job terkait), admin melihat semua
+  dengan label pemilik, dan proyek lama tanpa owner dianggap milik admin.
+- Web app memanggil muse2api lokal dari sisi server; API key tidak pernah
+  dikirim ke browser. Kalau belum ada akun Muse terhubung, fitur generasi
+  menampilkan pesan jelas dan admin perlu menambahkan akun di panel admin.

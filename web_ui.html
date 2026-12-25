@@ -1,0 +1,1235 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%230ea968%27%2F%3E%3Cstop%20offset%3D%27.55%27%20stop-color%3D%27%23a3e635%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23e8c15a%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2716%27%20fill%3D%27%23060f0a%27%2F%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%2758%27%20height%3D%2758%27%20rx%3D%2714%27%20fill%3D%27url%28%23g%29%27%2F%3E%3Cpath%20d%3D%27M32%2012l4.6%2015.4L52%2032l-15.4%204.6L32%2052l-4.6-15.4L12%2032l15.4-4.6z%27%20fill%3D%27%2307130c%27%2F%3E%3Ccircle%20cx%3D%2749%27%20cy%3D%2749%27%20r%3D%274.5%27%20fill%3D%27%2307130c%27%2F%3E%3C%2Fsvg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%230ea968%27%2F%3E%3Cstop%20offset%3D%27.55%27%20stop-color%3D%27%23a3e635%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23e8c15a%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2716%27%20fill%3D%27%23060f0a%27%2F%3E%3Crect%20x%3D%273%27%20y%3D%273%27%20width%3D%2758%27%20height%3D%2758%27%20rx%3D%2714%27%20fill%3D%27url%28%23g%29%27%2F%3E%3Cpath%20d%3D%27M32%2012l4.6%2015.4L52%2032l-15.4%204.6L32%2052l-4.6-15.4L12%2032l15.4-4.6z%27%20fill%3D%27%2307130c%27%2F%3E%3Ccircle%20cx%3D%2749%27%20cy%3D%2749%27%20r%3D%274.5%27%20fill%3D%27%2307130c%27%2F%3E%3C%2Fsvg%3E">
+<meta name="theme-color" content="#060f0a">
+<title>MuseImam — AI Kreatif untuk Chat, Gambar &amp; Video</title>
+<style>
+:root{--bg:#060f0a;--panel:rgba(246,242,231,.045);--panel2:rgba(246,242,231,.07);--line:rgba(246,242,231,.09);--text:#f6f2e7;--muted:#a9b8a4;--accent:#0ea968;--accent2:#e8c15a;--grad:linear-gradient(120deg,#0ea968,#a3e635 55%,#e8c15a);--gold:#e8c15a;--ink:#07130c;--ok:#34d399;--warn:#fbbf24;--err:#f08a6b;--radius:20px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-2;background:
+ radial-gradient(900px 600px at 15% -10%,rgba(16,185,129,.35),transparent 60%),
+ radial-gradient(800px 550px at 90% 0%,rgba(232,193,90,.22),transparent 60%),
+ radial-gradient(700px 700px at 50% 115%,rgba(163,230,53,.20),transparent 60%),
+ linear-gradient(180deg,#0a1710,#060f0a 40%,#040b07)}
+body::after{content:"";position:fixed;inset:0;z-index:-1;opacity:.35;background-image:linear-gradient(rgba(246,242,231,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(246,242,231,.035) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 30%,transparent 75%)}
+::selection{background:rgba(16,185,129,.55)}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:rgba(246,242,231,.16);border-radius:99px}::-webkit-scrollbar-thumb:hover{background:rgba(246,242,231,.3)}::-webkit-scrollbar-track{background:transparent}
+a{color:#b7e26b}
+h1,h2,h3{letter-spacing:-.02em}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:14px;padding:10px 16px;font-size:14px;font-family:inherit;transition:transform .15s,box-shadow .2s,background .2s,border-color .2s}
+button:hover:not(:disabled){background:rgba(246,242,231,.12);transform:translateY(-1px)}
+button:active:not(:disabled){transform:translateY(0) scale(.98)}
+button.primary{background:var(--grad);border:0;color:var(--ink);font-weight:700;box-shadow:0 8px 28px -8px rgba(16,185,129,.75)}
+button.primary:hover:not(:disabled){background:var(--grad);box-shadow:0 12px 36px -8px rgba(232,193,90,.65);filter:brightness(1.08)}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{width:100%;background:rgba(0,0,0,.28);border:1px solid var(--line);color:var(--text);border-radius:14px;padding:12px 14px;font-size:15px;font-family:inherit;transition:border-color .2s,box-shadow .2s;outline:none}
+input:focus,select:focus,textarea:focus{border-color:rgba(16,185,129,.8);box-shadow:0 0 0 4px rgba(16,185,129,.18)}
+select option{background:#10231a;color:var(--text)}
+input[type=file]{padding:10px}input[type=file]::file-selector-button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:7px 12px;margin-right:10px;cursor:pointer;font-family:inherit}
+label{font-size:13px;font-weight:600;color:var(--muted);display:block;margin:16px 0 7px;letter-spacing:.01em}
+code{background:rgba(246,242,231,.09);padding:2px 7px;border-radius:7px;font-size:.92em}
+.logoMark{width:44px;height:44px;flex:0 0 auto;border-radius:14px;background:var(--grad);display:grid;place-items:center;box-shadow:0 10px 30px -8px rgba(16,185,129,.8)}
+.logoMark svg{width:26px;height:26px}
+.gradText{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+/* ---------- Auth / masuk kode ---------- */
+.authWrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px}
+.authHero{width:100%;max-width:460px;text-align:center;animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
+.authHero .logoMark{width:76px;height:76px;border-radius:24px;margin:0 auto 22px}
+.authHero .logoMark svg{width:44px;height:44px}
+.authHero h1{font-size:clamp(38px,8vw,54px);margin:0 0 8px;font-weight:800}
+.authHero .tagline{color:var(--muted);font-size:16px;margin:0 0 30px;line-height:1.55}
+.authCard{background:rgba(246,242,231,.05);border:1px solid var(--line);border-radius:28px;padding:30px 28px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 30px 80px -30px rgba(0,0,0,.8);text-align:left}
+.authCard label{margin-top:0;font-size:15px;color:var(--text);text-align:center}
+#codeInput{font-size:clamp(22px,6vw,30px);text-align:center;letter-spacing:4px;padding:18px 10px;border-radius:18px;font-weight:700;background:rgba(0,0,0,.35)}
+#codeInput::placeholder{color:rgba(246,242,231,.22)}
+#authBtn{width:100%;font-size:17px;padding:16px;border-radius:18px;margin-top:6px}
+#authMsg{min-height:22px;text-align:center;margin:12px 0 4px}
+.authNote{text-align:center;color:var(--muted);font-size:13px;line-height:1.6;margin:18px 4px 0}
+.authFeatures{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+.authFeatures span{font-size:12.5px;color:var(--muted);border:1px solid var(--line);background:rgba(246,242,231,.04);padding:7px 13px;border-radius:99px;backdrop-filter:blur(8px)}
+@keyframes rise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* ---------- Layout app ---------- */
+#appView{display:flex;min-height:100vh}
+.sidebar{width:272px;flex:0 0 auto;display:flex;flex-direction:column;gap:6px;padding:22px 16px;border-right:1px solid var(--line);background:rgba(6,17,11,.55);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:12px;padding:2px 8px 18px}
+.brand h1{font-size:21px;margin:0;font-weight:800}
+.brand small{display:block;color:var(--muted);font-size:11.5px;font-weight:500;letter-spacing:.04em}
+nav#menu{display:flex;flex-direction:column;gap:3px;overflow-y:auto;padding-right:2px}
+nav#menu button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid transparent;background:transparent;padding:11px 13px;border-radius:14px;font-size:14.5px;color:#c9cdb4}
+nav#menu button .ic{font-size:17px;width:24px;text-align:center;flex:0 0 auto}
+nav#menu button:hover{background:rgba(246,242,231,.07);transform:none;color:#fff}
+nav#menu button.active{background:linear-gradient(120deg,rgba(16,185,129,.32),rgba(232,193,90,.18));border-color:rgba(16,185,129,.45);color:#fff;font-weight:700;box-shadow:0 8px 24px -12px rgba(16,185,129,.8)}
+.sideFoot{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:9px}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:6px 11px;border-radius:99px;border:1px solid var(--line);color:var(--muted);background:rgba(246,242,231,.04);width:fit-content;max-width:100%}
+.badge.ok{color:#6ee7b7;border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.1)}
+.badge.warn{color:#fcd34d;border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.1)}
+#logoutBtn{width:100%;color:#f5b18f;border-color:rgba(240,138,107,.3)}
+#logoutBtn:hover{background:rgba(240,138,107,.12)}
+.mainWrap{flex:1;min-width:0;display:flex;flex-direction:column}
+main{flex:1;width:100%;max-width:920px;margin:0 auto;padding:34px 26px 60px}
+main section{animation:fadeIn .45s cubic-bezier(.2,.8,.2,1) both}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:26px;margin-bottom:18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 24px 60px -34px rgba(0,0,0,.85)}
+.card h2{font-size:24px;margin:0 0 6px;font-weight:800}
+.card h3{font-size:17px;margin:26px 0 4px}
+.hidden{display:none!important}.muted{color:var(--muted);line-height:1.6}.err{color:var(--err)}.ok{color:var(--ok)}
+.row{display:flex;gap:12px;align-items:flex-end}.row>*{flex:1}.row button{flex:0 0 auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:11px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+tr:hover td{background:rgba(246,242,231,.025)}
+img.result,video.result{max-width:100%;border-radius:18px;margin-top:14px;box-shadow:0 24px 50px -20px rgba(0,0,0,.8);border:1px solid var(--line)}
+progress{width:100%;height:10px;appearance:none;-webkit-appearance:none;border:0;border-radius:99px;overflow:hidden;background:rgba(246,242,231,.09);margin:10px 0}
+progress::-webkit-progress-bar{background:rgba(246,242,231,.09)}
+progress::-webkit-progress-value{background:var(--grad);border-radius:99px;transition:width .5s}
+progress::-moz-progress-bar{background:var(--grad)}
+.tabs{display:flex;gap:8px;margin-bottom:14px}.tabs button{flex:1}.tabs button.active{background:linear-gradient(120deg,rgba(16,185,129,.35),rgba(232,193,90,.2));border-color:rgba(16,185,129,.5);font-weight:700}
+ol{line-height:1.75;color:#ddd8c4;padding-left:22px}ol li{margin-bottom:8px}
+/* ---------- Chat ---------- */
+.chatCard{display:flex;flex-direction:column;min-height:calc(100vh - 120px);padding:0;overflow:hidden}
+.chatHead{display:flex;align-items:center;gap:12px;padding:18px 24px;border-bottom:1px solid var(--line)}
+.chatHead h2{margin:0;font-size:19px}
+.chatHead .sp{flex:1}
+#chatLog{flex:1;display:flex;flex-direction:column;gap:18px;overflow-y:auto;padding:28px 24px;min-height:320px}
+.msg{max-width:82%;padding:13px 18px;border-radius:22px;white-space:pre-wrap;word-break:break-word;line-height:1.65;font-size:15.5px;animation:fadeIn .35s both}
+.msg.user{align-self:flex-end;background:var(--grad);color:#fff;border-bottom-right-radius:8px;box-shadow:0 14px 34px -14px rgba(16,185,129,.85)}
+.msg.assistant{align-self:flex-start;background:rgba(246,242,231,.055);border:1px solid var(--line);border-bottom-left-radius:8px;margin-left:46px;position:relative}
+.msg.assistant::before{content:"✦";position:absolute;left:-46px;bottom:0;width:34px;height:34px;border-radius:12px;background:var(--grad);display:grid;place-items:center;font-size:16px;color:#fff;box-shadow:0 8px 22px -8px rgba(16,185,129,.9)}
+.chatEmpty{text-align:center;padding:36px 10px 8px;animation:rise .6s both}
+.chatEmpty .logoMark{width:64px;height:64px;border-radius:20px;margin:0 auto 18px}
+.chatEmpty .logoMark svg{width:37px;height:37px}
+.chatEmpty h3{font-size:clamp(24px,4.5vw,34px);margin:0 0 8px;font-weight:800}
+.chatEmpty p{color:var(--muted);margin:0 auto 26px;max-width:460px;line-height:1.6}
+.suggest{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;max-width:680px;margin:0 auto;text-align:left}
+.suggest button{padding:16px;border-radius:18px;background:rgba(246,242,231,.045);line-height:1.5;font-size:14px;color:#e9e4d2}
+.suggest button b{display:block;font-size:15px;margin-bottom:4px;color:#fff}
+.suggest button:hover{border-color:rgba(16,185,129,.55);background:rgba(16,185,129,.12)}
+.composer{padding:14px 20px 20px;background:linear-gradient(180deg,transparent,rgba(6,15,10,.55) 30%)}
+.composerInner{display:flex;gap:10px;align-items:flex-end;background:rgba(246,242,231,.06);border:1px solid rgba(246,242,231,.13);border-radius:28px;padding:9px 9px 9px 20px;backdrop-filter:blur(16px);box-shadow:0 22px 50px -22px rgba(0,0,0,.85);transition:border-color .2s,box-shadow .2s}
+.composerInner:focus-within{border-color:rgba(16,185,129,.75);box-shadow:0 0 0 4px rgba(16,185,129,.16),0 22px 50px -22px rgba(0,0,0,.85)}
+#chatInput{flex:1;background:transparent;border:0;box-shadow:none!important;padding:11px 0;resize:none;max-height:160px;font-size:16px}
+#chatSend{width:48px;height:48px;flex:0 0 auto;border-radius:50%;font-size:19px;display:grid;place-items:center;padding:0}
+#chatMsg{margin:8px 6px 0;font-size:13px;min-height:18px}
+@media(max-width:820px){
+ #appView{flex-direction:column}
+ .sidebar{width:100%;height:auto;position:sticky;top:0;z-index:20;padding:14px 14px 10px;border-right:0;border-bottom:1px solid var(--line)}
+ .brand{padding-bottom:10px}.brand .logoMark{width:38px;height:38px;border-radius:12px}
+ nav#menu{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:6px;scrollbar-width:none}
+ nav#menu::-webkit-scrollbar{display:none}
+ nav#menu button{width:auto;white-space:nowrap;padding:9px 13px}
+ nav#menu button .ic{width:auto}
+ .sideFoot{flex-direction:row;align-items:center;flex-wrap:wrap;padding-top:10px}
+ #logoutBtn{width:auto;margin-left:auto}
+ main{padding:20px 14px 44px}
+ .card{padding:20px 17px;border-radius:20px}
+ .chatCard{min-height:calc(100dvh - 210px)}
+ #chatLog{padding:20px 14px}.msg{max-width:92%}
+ .row{flex-wrap:wrap}.row>*{min-width:140px}
+}
+
+/* ---------- Lapisan gaya: hutan zamrud + emas ---------- */
+body::after{opacity:.5;background-image:repeating-radial-gradient(circle at 85% -10%,transparent 0 46px,rgba(163,230,53,.055) 46px 47px,transparent 47px 92px),repeating-radial-gradient(circle at -10% 110%,transparent 0 52px,rgba(232,193,90,.045) 52px 53px,transparent 53px 104px);background-size:auto;mask-image:none}
+.authHero h1,.brand h1,.chatEmpty h2{font-family:Georgia,"Iowan Old Style","Times New Roman",serif;font-weight:700;letter-spacing:-.01em}
+.brand small{letter-spacing:.3em;color:var(--gold)}
+.authHero .tagline{max-width:400px;margin-left:auto;margin-right:auto}
+.authCard{position:relative;border:1px solid transparent;background:linear-gradient(rgba(10,23,16,.82),rgba(10,23,16,.82)) padding-box,linear-gradient(140deg,rgba(163,230,53,.55),rgba(232,193,90,.35) 55%,rgba(16,185,129,.25)) border-box}
+.authHero .logoMark{box-shadow:0 18px 50px -12px rgba(163,230,53,.55),0 0 0 1px rgba(232,193,90,.35)}
+.logoMark{color:var(--ink)}
+.logoMark svg{stroke:var(--ink)}
+.logoMark svg circle{fill:var(--ink)}
+.authFeatures span{border-color:rgba(232,193,90,.28);color:#d8d2ba}
+#codeInput{caret-color:#a3e635}
+nav button.active,button.active{background:var(--grad);color:var(--ink);font-weight:700;border-color:transparent}
+.card,.panel{transition:transform .2s,border-color .2s,box-shadow .2s}
+.card:hover,.panel:hover{transform:translateY(-2px);border-color:rgba(163,230,53,.35);box-shadow:0 18px 44px -22px rgba(0,0,0,.85)}
+h2{letter-spacing:-.015em}
+.badge.ok{color:#a3e635;border-color:rgba(163,230,53,.4)}
+progress{accent-color:#a3e635}
+</style>
+</head>
+<body>
+<div id="authView" class="authWrap hidden">
+  <div class="authHero">
+    <div class="logoMark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9L12 2z"/><circle cx="19" cy="19" r="2.2" fill="#fff" stroke="none"/></svg></div>
+    <h1>Muse<span class="gradText">Imam</span></h1>
+    <p class="tagline">Studio AI untuk chat, gambar, video, storyboard &amp; narasi — semua dalam satu tempat.</p>
+    <div class="authCard">
+      <label for="codeInput">Masukkan Kode Akses</label>
+      <input id="codeInput" inputmode="numeric" autocomplete="one-time-code"
+             placeholder="1234-5678-9012"
+             onkeydown="if(event.key==='Enter')redeemCode()">
+      <p id="authMsg"></p>
+      <button class="primary" id="authBtn" onclick="redeemCode()">Masuk &rarr;</button>
+      <p class="authNote">Masukkan kode akses 12 digit yang kamu terima dari admin.<br>Durasi adalah waktu aktif: terjeda saat kamu keluar atau 10 menit tidak ada aktivitas. Kode yang sama bisa dipakai masuk lagi selama sisa waktu masih ada.</p>
+    </div>
+    <div class="authFeatures"><span>💬 Chat AI</span><span>🎨 Buat Gambar</span><span>🎬 Buat Video</span><span>📖 Storyboard</span><span>🎙 Studio Narasi</span></div>
+  </div>
+</div>
+
+<div id="appView" class="hidden">
+<aside class="sidebar">
+  <div class="brand"><div class="logoMark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9L12 2z"/><circle cx="19" cy="19" r="2.2" fill="#fff" stroke="none"/></svg></div><div><h1>Muse<span class="gradText">Imam</span></h1><small>STUDIO AI KREATIF</small></div></div>
+  <nav id="menu"></nav>
+  <div class="sideFoot">
+    <span class="badge" id="userBadge"></span>
+    <span class="badge" id="accessBadge"></span>
+    <button id="logoutBtn" onclick="logout()">⏻ &nbsp;Keluar</button>
+  </div>
+</aside>
+<div class="mainWrap">
+<main>
+  <div id="pendingBox" class="card hidden">
+    <h2>Menunggu persetujuan admin</h2>
+    <p class="muted">Akun kamu sudah terdaftar tapi belum diaktifkan. Setelah admin menyetujui (Billing &amp; Akses), muat ulang halaman ini untuk mulai memakai chat, gambar, dan video.</p>
+  </div>
+
+  <section data-page="chat">
+    <div class="card chatCard">
+      <div class="chatHead"><div class="logoMark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9L12 2z"/><circle cx="19" cy="19" r="2.2" fill="#fff" stroke="none"/></svg></div><div><h2>Chat AI</h2><span class="muted" style="font-size:12.5px">Tanya apa saja, dibantu AI</span></div>
+        <div class="sp"></div><button onclick="resetChat()">↺ Reset Chat</button></div>
+      <div id="chatLog">
+        <div class="chatEmpty" id="chatEmpty">
+          <div class="logoMark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9L12 2z"/><circle cx="19" cy="19" r="2.2" fill="#fff" stroke="none"/></svg></div>
+          <h3>Halo! Mau buat apa <span class="gradText">hari ini?</span></h3>
+          <p>Tulis pesan di bawah, atau pilih salah satu saran ini untuk mulai.</p>
+          <div class="suggest">
+            <button onclick="suggestChat(this)"><b>✍️ Bantu menulis</b>Buatkan caption Instagram untuk jualan kopi susu</button>
+            <button onclick="suggestChat(this)"><b>💡 Cari ide</b>Kasih 5 ide konten video pendek yang lagi tren</button>
+            <button onclick="suggestChat(this)"><b>📖 Buat cerita</b>Tulis cerita pendek tentang kucing yang bisa terbang</button>
+            <button onclick="suggestChat(this)"><b>🎬 Prompt video</b>Buatkan prompt video sinematik sunset di pantai</button>
+          </div>
+        </div>
+      </div>
+      <div class="composer">
+        <div class="composerInner">
+          <textarea id="chatInput" rows="1" placeholder="Tulis pesan untuk AI…"></textarea>
+          <button class="primary" id="chatSend" onclick="sendChat()" title="Kirim (Enter)">➤</button>
+        </div>
+        <p id="chatMsg" class="muted"></p>
+      </div>
+    </div>
+  </section>
+
+  <section data-page="image" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Buat Gambar</h2>
+    <label>Prompt</label><textarea id="imgPrompt" rows="3" placeholder="Jelaskan gambar yang mau dibuat…"></textarea>
+    <label>Rasio</label><select id="imgRatio"><option value="">Otomatis</option><option>1:1</option><option>9:16</option><option>16:9</option><option>3:4</option><option>4:3</option></select>
+    <label>Gambar referensi (opsional, maks 10 MB)</label><input type="file" id="imgFile" accept="image/jpeg,image/png,image/webp,image/gif">
+    <p><button class="primary" onclick="makeImage()">Buat Gambar</button>
+    <button onclick="stopTask()">Stop Proses</button></p>
+    <progress id="imgProg" class="hidden" max="100" value="5"></progress>
+    <p id="imgMsg" class="muted"></p><div id="imgResult"></div>
+  </div></section>
+
+  <section data-page="video" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Buat Video</h2>
+    <label>Prompt</label><textarea id="vidPrompt" rows="3" placeholder="Jelaskan video yang mau dibuat…"></textarea>
+    <div class="row"><div><label>Durasi (detik, 4–30)</label><input type="number" id="vidDur" value="10" min="4" max="30"></div>
+    <div><label>Rasio</label><select id="vidRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>3:4</option><option>4:3</option><option>21:9</option></select></div></div>
+    <label>Gambar referensi (opsional, maks 10 MB)</label><input type="file" id="vidFile" accept="image/jpeg,image/png,image/webp,image/gif">
+    <p><button class="primary" onclick="makeVideo()">Buat Video</button>
+    <button onclick="stopTask()">Stop Proses</button></p>
+    <progress id="vidProg" class="hidden" max="100" value="5"></progress>
+    <p id="vidMsg" class="muted"></p><div id="vidResult"></div>
+  </div></section>
+
+
+  <section data-page="history" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Riwayat Hasil</h2>
+    <p class="muted">Hasil Buat Gambar &amp; Buat Video kamu tersimpan di sini, tidak hilang walau halaman di-refresh atau kamu keluar lalu masuk lagi dengan kode yang sama.</p>
+    <p><button onclick="loadResultHistory()">Muat Ulang</button></p>
+    <p id="historyMsg" class="muted"></p>
+    <div id="historyBox" class="muted">Memuat…</div>
+  </div></section>
+
+  <section data-page="email" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Buat Email Baru</h2>
+    <p class="muted">Membuat alamat email sementara baru lewat layanan mail.xzm.web.id.</p>
+    <label>Nama lokal (opsional)</label><input id="emailLocal" placeholder="Mis. akunbaru">
+    <p><button class="primary" onclick="newEmail()">Buat Email</button></p>
+    <p id="emailMsg"></p>
+  </div></section>
+
+  <section data-page="accounts" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Daftar Akun</h2><div id="accountsBox" class="muted">Memuat…</div>
+  </div></section>
+
+  <section data-page="status" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Status Server</h2><div id="statusBox" class="muted">Memuat…</div>
+    <p><button onclick="loadStatus()">Muat Ulang</button></p>
+  </div></section>
+
+  <section data-page="ip" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Cek IP Server</h2><p id="ipBox" class="muted">Memuat…</p>
+    <button onclick="loadIp()">Cek Lagi</button>
+  </div></section>
+
+  <section data-page="billing" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Billing &amp; Akses</h2><div id="billingBox" class="muted">Memuat…</div>
+    <div id="voucherAdminBox" class="hidden">
+      <h3>Voucher Kode Akses (Admin)</h3>
+      <p class="muted">Generate kode 12 digit, lalu kirim ke pembeli. Durasi = waktu aktif: terjeda saat pembeli keluar atau 10 menit tidak aktif; kode bisa dipakai masuk lagi selama sisa waktu ada (satu sesi aktif).</p>
+      <div class="row">
+        <div><label>Durasi</label><select id="voucherPreset">
+          <option value="1_jam">1 jam</option>
+          <option value="1_hari" selected>1 hari</option>
+          <option value="7_hari">7 hari</option>
+          <option value="30_hari">30 hari</option>
+          <option value="permanen">Permanen</option></select></div>
+        <div><label>Jumlah</label><input id="voucherCount" type="number" value="1" min="1" max="50"></div>
+        <div><label>Catatan (opsional)</label><input id="voucherNote" placeholder="Mis. nama pembeli"></div>
+        <button class="primary" onclick="generateVouchers()">Generate</button>
+      </div>
+      <p id="voucherMsg"></p>
+      <div id="vouchersBox"></div>
+    </div>
+    <div id="adminBox" class="hidden"><h3>Kelola User (Admin)</h3><div id="usersBox"></div></div>
+  </div></section>
+
+  <section data-page="guide" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Panduan</h2>
+    <ol>
+      <li>Masukkan kode akses 12 digit dari admin untuk membuka web ini. Sisa waktu aktif terlihat di menu Billing &amp; Akses. Durasi terjeda saat kamu keluar atau 10 menit tidak ada aktivitas, dan kode yang sama bisa dipakai masuk lagi.</li>
+      <li><b>Chat AI</b>: ngobrol bebas dengan AI, riwayat tersimpan per akun. Reset Chat menghapus riwayat.</li>
+      <li><b>Buat Gambar / Video</b>: isi prompt, boleh lampirkan gambar referensi, lalu tunggu prosesnya. Tombol Stop Proses membatalkan tugas yang sedang jalan. Hasilnya tersimpan di menu <b>Riwayat Hasil</b> dan bisa diunduh kapan saja, tidak hilang saat refresh.</li>
+      <li><b>Buat Email Baru</b>: membuat alamat email sementara.</li>
+      <li><b>Storyboard / Serial</b>: buat manual atau dengan AI, render episode, audit QC, lalu gabung jadi satu video.</li>
+      <li><b>Studio Narasi</b>: upload audio narasi, transkrip otomatis, render segmen + Sisipan Kisah, lalu gabung.</li>
+      <li><b>Login Akun (OTP)</b>: login muse.ai otomatis memakai OTP dari email sementara.</li>
+      <li><b>VPN / Proxy / Google Drive</b>: kelola profil OpenVPN, proxy HTTP/SOCKS5 per akun/global, dan upload video ke Drive via rclone.</li>
+      <li>Kalau muncul pesan belum ada akun Muse, admin perlu menambahkan akun dulu di panel admin.</li>
+    </ol>
+  </div></section>
+
+  <section data-page="storyboard" class="hidden">
+    <div class="card">
+      <h2 style="margin-top:0">Storyboard / Serial</h2>
+      <p class="muted">Susun serial video multi-episode yang konsisten gaya &amp; karakternya, render per episode atau semua sekaligus, lalu gabungkan jadi satu video.</p>
+      <div id="sbList" class="muted">Memuat…</div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Buat Storyboard Baru</h3>
+      <label>Cara buat</label>
+      <select id="sbMode" onchange="sbModeChange()">
+        <option value="manual">Tulis Manual (daftar episode)</option>
+        <option value="ai">Buat dengan AI (dari premis)</option>
+      </select>
+      <div id="sbManualBox">
+        <label>Judul serial</label><input id="sbTitle" placeholder="Judul serial">
+        <label>Daftar episode (satu episode per baris)</label>
+        <textarea id="sbEpisodes" rows="5" placeholder="Episode 1: adegan pembuka…&#10;Episode 2: konflik muncul…"></textarea>
+        <label>Gaya visual tetap</label><input id="sbStyle" placeholder="Sinematik realistis, pencahayaan alami">
+        <label>Karakter tetap</label><input id="sbChars" placeholder="Deskripsi fisik & pakaian tokoh utama">
+      </div>
+      <div id="sbAiBox" class="hidden">
+        <label>Premis / ide cerita</label>
+        <textarea id="sbPremise" rows="4" placeholder="Ceritakan ide serialmu, AI yang menyusun episode-nya…"></textarea>
+        <label>Jumlah episode (2–12)</label><input type="number" id="sbNumEps" value="4" min="2" max="12">
+      </div>
+      <div class="row">
+        <div><label>Durasi per episode (detik)</label><input type="number" id="sbDur" value="10" min="4" max="30"></div>
+        <div><label>Rasio</label><select id="sbRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>3:4</option><option>4:3</option><option>21:9</option></select></div>
+        <div><label>Transisi AI</label><select id="sbTrans"><option value="new">Adegan Baru</option><option value="lastframe">Frame Terakhir</option><option value="extend">Lanjutkan Video</option></select></div>
+      </div>
+      <p><button class="primary" onclick="createStoryboard()">Buat Storyboard</button></p>
+      <progress id="sbCreateProg" class="hidden" max="100" value="5"></progress>
+      <p id="sbCreateMsg" class="muted"></p>
+    </div>
+    <div id="sbDetail"></div>
+  </section>
+
+  <section data-page="narration" class="hidden">
+    <div class="card">
+      <h2 style="margin-top:0">Studio Narasi</h2>
+      <p class="muted">Upload audio narasi, ditranskrip otomatis (faster-whisper), AI menyusun visual + Sisipan Kisah, suara narator asli dipertahankan.</p>
+      <div id="narList" class="muted">Memuat…</div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Proyek Narasi Baru</h3>
+      <label>File audio (MP3/M4A/OGG/WAV/FLAC, maks 100 MB)</label>
+      <input type="file" id="narAudio" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac,.aac,.opus">
+      <label>Tema / arahan visual</label><input id="narTheme" placeholder="Mis. kisah sejarah, visual sinematik realistis">
+      <div class="row">
+        <div><label>Rasio</label><select id="narRatio"><option>9:16</option><option>16:9</option><option>1:1</option></select></div>
+        <div><label>Suara latar video AI</label><select id="narBg"><option value="0">0% Murni Narasi</option><option value="0.1" selected>10% Ambience</option><option value="0.25">25% Ambience</option></select></div>
+      </div>
+      <p><button class="primary" onclick="createNarration()">Buat Proyek Narasi</button></p>
+      <progress id="narCreateProg" class="hidden" max="100" value="5"></progress>
+      <p id="narCreateMsg" class="muted"></p>
+    </div>
+    <div id="narDetail"></div>
+  </section>
+
+  <section data-page="otp" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Login Akun (OTP)</h2>
+    <p class="muted">Login otomatis ke muse.ai memakai kode OTP dari inbox mail.xzm.web.id. Akun yang berhasil langsung masuk ke pool akun server. Bisa banyak email sekaligus (satu per baris, diproses berurutan).</p>
+    <label>Email (satu atau banyak)</label>
+    <textarea id="otpEmails" rows="4" placeholder="akun1@xzm.web.id&#10;akun2@xzm.web.id"></textarea>
+    <label>Label akun (opsional, untuk 1 email)</label><input id="otpLabel" placeholder="Mis. muse-01">
+    <p><button class="primary" onclick="startOtpLogin()">Mulai Login OTP</button>
+    <button onclick="otpNewEmail()">Buat Email Baru &amp; Isi</button>
+    <button onclick="stopJob()">Stop Proses</button></p>
+    <progress id="otpProg" class="hidden" max="100" value="5"></progress>
+    <p id="otpMsg" class="muted"></p><div id="otpResult"></div>
+  </div></section>
+
+  <section data-page="vpn" class="hidden"><div class="card">
+    <h2 style="margin-top:0">VPN (OpenVPN)</h2>
+    <div id="vpnBox" class="muted">Memuat…</div>
+    <h3>Upload Profil .ovpn</h3>
+    <label>File .ovpn (maks 1 MB)</label><input type="file" id="vpnFile" accept=".ovpn">
+    <div class="row">
+      <div><label>Username (opsional)</label><input id="vpnUser" autocomplete="off"></div>
+      <div><label>Password (opsional)</label><input type="password" id="vpnPass" autocomplete="new-password"></div>
+    </div>
+    <p><button class="primary" onclick="uploadVpn()">Upload Profil</button></p>
+    <h3>Username/Password Global</h3>
+    <div class="row">
+      <div><label>Username</label><input id="vpnGUser" autocomplete="off"></div>
+      <div><label>Password</label><input type="password" id="vpnGPass" autocomplete="new-password"></div>
+    </div>
+    <p><button onclick="setVpnAuth()">Simpan ke Semua Profil</button>
+    <button onclick="loadVpn()">Muat Ulang Status</button></p>
+    <p id="vpnMsg" class="muted"></p>
+  </div></section>
+
+  <section data-page="proxy" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Proxy HTTP/SOCKS5</h2>
+    <div id="proxyBox" class="muted">Memuat…</div>
+    <h3>Tambah Proxy</h3>
+    <label>Label</label><input id="proxyLabel" placeholder="Mis. Proxy US 1">
+    <label>Alamat proxy</label>
+    <input id="proxyRaw" placeholder="socks5://user:pass@ip:port atau http://ip:port atau ip:port:user:pass" autocomplete="off">
+    <p><button class="primary" onclick="addProxy()">Simpan Proxy</button>
+    <button onclick="clearProxy()">Hapus Semua Proxy Akun</button>
+    <button onclick="loadProxy()">Muat Ulang</button></p>
+    <p id="proxyMsg" class="muted"></p>
+  </div></section>
+
+  <section data-page="gdrive" class="hidden"><div class="card">
+    <h2 style="margin-top:0">Google Drive</h2>
+    <div id="gdriveBox" class="muted">Memuat…</div>
+    <h3>Hubungkan (Token rclone)</h3>
+    <p class="muted">Di komputer yang punya browser jalankan <code>rclone authorize "drive"</code>, lalu tempel JSON token hasilnya di sini.</p>
+    <label>JSON token</label><textarea id="gdToken" rows="3" placeholder='{"access_token":"…","refresh_token":"…"}'></textarea>
+    <div class="row">
+      <div><label>Client ID pribadi (opsional)</label><input id="gdClientId" autocomplete="off"></div>
+      <div><label>Client Secret (opsional)</label><input type="password" id="gdClientSecret" autocomplete="new-password"></div>
+    </div>
+    <p><button class="primary" onclick="connectGdrive()">Hubungkan Drive</button>
+    <button onclick="disconnectGdrive()">Putuskan</button></p>
+    <h3>Pengaturan</h3>
+    <div class="row">
+      <div><label>Folder tujuan</label><input id="gdFolder" placeholder="Muse2API"></div>
+      <div><label>Auto-upload video besar</label><select id="gdAuto"><option value="1">ON</option><option value="0">OFF</option></select></div>
+    </div>
+    <p><button onclick="saveGdriveSettings()">Simpan Pengaturan</button></p>
+    <h3>Upload File ke Drive</h3>
+    <label>Pilih file (maks 500 MB)</label><input type="file" id="gdFile">
+    <p><button class="primary" onclick="uploadGdriveFile()">Upload ke Drive</button>
+    <button onclick="stopJob()">Stop Proses</button>
+    <button onclick="loadGdrive()">Muat Ulang</button></p>
+    <progress id="gdProg" class="hidden" max="100" value="5"></progress>
+    <p id="gdMsg" class="muted"></p>
+  </div></section>
+
+</main>
+</div>
+</div>
+
+<script>
+let me=null, currentTask=null, pollTimer=null;
+const MENU=[
+ ['chat','Chat AI','💬'],['image','Buat Gambar','🎨'],['video','Buat Video','🎬'],
+ ['history','Riwayat Hasil','🗂'],['storyboard','Storyboard / Serial','📖'],['narration','Studio Narasi','🎙'],
+ ['otp','Login Akun (OTP)','🔐'],['email','Buat Email Baru','✉️'],
+ ['accounts','Daftar Akun','👥'],['status','Status Server','🖥'],
+ ['vpn','VPN (OpenVPN)','🛡'],['proxy','Proxy HTTP/SOCKS5','🌐'],
+ ['gdrive','Google Drive','☁️'],['ip','Cek IP Server','📍'],
+ ['billing','Billing & Akses','💳'],['guide','Panduan','🧭']];
+async function api(path,opts={}){
+  const r=await fetch(path,opts); let d={};
+  try{d=await r.json()}catch(e){}
+  if(!r.ok) throw new Error(d.detail||('Error '+r.status));
+  return d;
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function redeemCode(){
+  const code=codeInput.value.trim();
+  if(!code){authMsg.textContent='Masukkan kode akses dulu.';authMsg.className='err';return}
+  authMsg.textContent='Memeriksa kode…';authMsg.className='muted';authBtn.disabled=true;
+  try{
+    await api('/api/voucher/redeem',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({code})});
+    await boot();
+  }catch(e){authMsg.textContent=e.message;authMsg.className='err'}
+  authBtn.disabled=false;
+}
+async function logout(){await api('/api/logout',{method:'POST'});location.reload()}
+function fmtRemaining(s){
+  if(s==null)return'permanen';
+  const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+  return d?`${d} hari ${h} jam`:h?`${h} jam ${m} menit`:`${m} menit`;
+}
+async function boot(){
+  me=await api('/api/me');
+  if(!me.logged_in){authView.classList.remove('hidden');appView.classList.add('hidden');return}
+  authView.classList.add('hidden');appView.classList.remove('hidden');
+  userBadge.textContent=(me.admin?'Admin: ':'')+me.username;
+  const active=me.status==='active'||me.status==='paused';
+  accessBadge.textContent=active?(('Akses aktif · '+fmtRemaining(me.remaining_seconds))+(me.paused?' · terjeda':'')):('Status: '+me.status);
+  accessBadge.className='badge '+(active?'ok':'warn');
+  pendingBox.classList.toggle('hidden',active);
+  const ADMIN_MENU=['otp','email','accounts','status','vpn','proxy','gdrive'];
+  menu.innerHTML=MENU.filter(([id])=>me.admin||!ADMIN_MENU.includes(id)).map(([id,label,icon])=>
+    `<button data-menu="${esc(id)}" onclick="showPage('${esc(id)}')"><span class="ic">${icon||'•'}</span>${esc(label)}</button>`).join('');
+  showPage('chat'); loadHistory();
+}
+function showPage(id){
+  let page=id;
+  document.querySelectorAll('main section').forEach(s=>s.classList.toggle('hidden',s.dataset.page!==page));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.menu===id));
+  if(page==='status')loadStatus();
+  if(page==='accounts')loadAccounts();
+  if(page==='ip')loadIp();
+  if(page==='billing')loadBilling();
+  if(page==='history')loadResultHistory();
+  if(page==='storyboard')loadStoryboards();
+  if(page==='narration')loadNarrations();
+  if(page==='vpn')loadVpn();
+  if(page==='proxy')loadProxy();
+  if(page==='gdrive')loadGdrive();
+}
+function addMsg(role,text){
+  const div=document.createElement('div');div.className='msg '+role;div.textContent=text;
+  chatLog.appendChild(div);chatLog.scrollTop=chatLog.scrollHeight;return div;
+}
+
+function suggestChat(btn){
+  const txt=btn.textContent.replace(/^\s*\S+\s+[^\n]*\n?/,'').trim()||btn.textContent.trim();
+  const lines=btn.innerText.split('\n').map(x=>x.trim()).filter(Boolean);
+  chatInput.value=lines.length>1?lines.slice(1).join(' '):lines[0];
+  sendChat();
+}
+function syncChatEmpty(){
+  const empty=document.getElementById('chatEmpty');
+  if(!empty)return;
+  const hasMsg=[...chatLog.children].some(el=>el.classList&&el.classList.contains('msg'));
+  empty.classList.toggle('hidden',hasMsg);
+}
+new MutationObserver(syncChatEmpty).observe(document.getElementById('chatLog'),{childList:true});
+chatInput.addEventListener('input',()=>{chatInput.style.height='auto';chatInput.style.height=Math.min(chatInput.scrollHeight,160)+'px'});
+async function loadHistory(){
+  if(me.status!=='active')return;
+  try{const d=await api('/api/chat/history');const _e=document.getElementById('chatEmpty');chatLog.innerHTML='';if(_e)chatLog.appendChild(_e);
+    d.messages.forEach(m=>addMsg(m.role,m.content));
+    if(!d.messages.length)syncChatEmpty();
+  }catch(e){chatMsg.textContent=e.message}
+}
+async function sendChat(){
+  const text=chatInput.value.trim();if(!text)return;
+  chatInput.value='';addMsg('user',text);chatSend.disabled=true;chatMsg.textContent='AI sedang berpikir…';
+  try{const d=await api('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});
+    addMsg('assistant',d.reply);chatMsg.textContent='';
+  }catch(e){chatMsg.textContent=e.message;chatMsg.className='err'}
+  chatSend.disabled=false;
+}
+chatInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat()}});
+async function resetChat(){try{await api('/api/chat/reset',{method:'POST'});const _e=document.getElementById('chatEmpty');chatLog.innerHTML='';if(_e)chatLog.appendChild(_e);syncChatEmpty();chatMsg.textContent='Riwayat chat sudah direset.'}catch(e){chatMsg.textContent=e.message}}
+async function pollTask(kind,taskId,msgEl,progEl,resultEl){
+  currentTask=taskId;progEl.classList.remove('hidden');
+  clearInterval(pollTimer);
+  const tick=async()=>{
+    try{
+      const d=await api(`/api/${kind}/${taskId}`);
+      progEl.value=d.progress||10;
+      msgEl.textContent='Status: '+d.status+(d.progress?` (${d.progress}%)`:'');
+      if(d.status==='completed'){
+        clearInterval(pollTimer);currentTask=null;progEl.value=100;msgEl.textContent='Selesai! Hasil tersimpan di menu Riwayat Hasil.';
+        if(kind==='image')resultEl.innerHTML=(d.urls||[]).map(u=>`<img class="result" src="${esc(u)}"><p><a href="${esc(u)}" download>Unduh gambar</a></p>`).join('');
+        else if(d.url)resultEl.innerHTML=`<video class="result" controls src="${esc(d.url)}"></video><p><a href="${esc(d.url)}" download>Unduh video</a></p>`;
+      }else if(['failed','cancelled','error'].includes(d.status)){
+        clearInterval(pollTimer);currentTask=null;
+        msgEl.textContent=d.status==='cancelled'?'Proses dihentikan.':('Gagal: '+(d.error||d.status));
+        msgEl.className='err';
+      }
+    }catch(e){msgEl.textContent=e.message;msgEl.className='err';clearInterval(pollTimer)}
+  };
+  tick();pollTimer=setInterval(tick,4000);
+}
+
+async function loadResultHistory(){
+  historyMsg.textContent='Memuat riwayat…';
+  try{
+    const d=await api('/api/history');
+    historyMsg.textContent=d.items.length?('Menampilkan '+d.items.length+' hasil terakhir.'):'Belum ada hasil. Buat gambar atau video dulu, hasilnya akan tersimpan di sini.';
+    historyBox.innerHTML=d.items.map(it=>{
+      const when=it.created_at?new Date(it.created_at*1000).toLocaleString('id-ID'):'';
+      const media=(it.urls||[]).map(u=>it.kind==='video'
+        ?`<video class="result" controls src="${esc(u)}"></video><p><a href="${esc(u)}" download>⬇ Unduh video</a></p>`
+        :`<img class="result" src="${esc(u)}"><p><a href="${esc(u)}" download>⬇ Unduh gambar</a></p>`).join('');
+      const statusTxt=it.status==='completed'?'✅ Selesai':(['failed','cancelled','error'].includes(it.status)?'❌ '+esc(it.status):'⏳ '+esc(it.status||'proses'));
+      return `<div class="card" style="margin:12px 0">
+        <p><b>${it.kind==='video'?'🎬 Video':'🎨 Gambar'}</b> · ${statusTxt} · <span class="muted">${esc(when)}</span>${it.owner?` · <span class="muted">${esc(it.owner)}</span>`:''}</p>
+        ${it.prompt?`<p class="muted">${esc(it.prompt)}</p>`:''}
+        ${media}
+        <p><button onclick="deleteHistoryItem('${esc(it.id)}')">🗑 Hapus</button></p>
+      </div>`;
+    }).join('');
+  }catch(e){historyMsg.textContent=e.message;historyMsg.className='err'}
+}
+async function deleteHistoryItem(id){
+  if(!confirm('Hapus hasil ini dari riwayat? File-nya juga ikut terhapus.'))return;
+  try{await api('/api/history/'+encodeURIComponent(id),{method:'DELETE'});loadResultHistory()}
+  catch(e){alert(e.message)}
+}
+
+async function makeImage(){
+  imgMsg.className='muted';imgMsg.textContent='Mengirim tugas…';imgResult.innerHTML='';
+  const fd=new FormData();fd.append('prompt',imgPrompt.value);fd.append('aspect_ratio',imgRatio.value);
+  if(imgFile.files[0])fd.append('image',imgFile.files[0]);
+  try{const d=await api('/api/image',{method:'POST',body:fd});
+    pollTask('image',d.task_id,imgMsg,imgProg,imgResult);
+  }catch(e){imgMsg.textContent=e.message;imgMsg.className='err'}
+}
+async function makeVideo(){
+  vidMsg.className='muted';vidMsg.textContent='Mengirim tugas…';vidResult.innerHTML='';
+  const fd=new FormData();fd.append('prompt',vidPrompt.value);fd.append('duration',vidDur.value);fd.append('aspect_ratio',vidRatio.value);
+  if(vidFile.files[0])fd.append('image',vidFile.files[0]);
+  try{const d=await api('/api/video',{method:'POST',body:fd});
+    pollTask('video',d.task_id,vidMsg,vidProg,vidResult);
+  }catch(e){vidMsg.textContent=e.message;vidMsg.className='err'}
+}
+async function stopTask(){
+  if(!currentTask){alert('Tidak ada proses yang sedang jalan');return}
+  try{await api(`/api/task/${currentTask}/cancel`,{method:'POST'});clearInterval(pollTimer);currentTask=null;alert('Proses dihentikan')}
+  catch(e){alert(e.message)}
+}
+async function newEmail(){
+  emailMsg.className='muted';emailMsg.textContent='Membuat email…';
+  try{const d=await api('/api/email/new',{method:'POST'});
+    emailMsg.innerHTML='Email baru: <b>'+esc(d.address)+'</b>';emailMsg.className='ok';
+  }catch(e){emailMsg.textContent=e.message;emailMsg.className='err'}
+}
+async function loadStatus(){
+  try{const d=await api('/api/status');const s=d.stats||{};
+    statusBox.innerHTML=`<table>
+    <tr><td>Total akun Muse</td><td>${s.total??0}</td></tr>
+    <tr><td>Aktif</td><td>${s.enabled??0}</td></tr>
+    <tr><td>Sehat</td><td>${s.healthy??0}</td></tr>
+    <tr><td>Error</td><td>${s.error??0}</td></tr>
+    <tr><td>Browser</td><td>${d.browser_running?'jalan':'tidak jalan'}</td></tr>
+    <tr><td>File media</td><td>${d.media_count??0}</td></tr></table>`+
+    ((s.total??0)===0?'<p class="err">Belum ada akun Muse terhubung — fitur generasi belum bisa jalan sampai admin menambahkan akun di panel admin.</p>':'');
+  }catch(e){statusBox.textContent=e.message}
+}
+async function loadAccounts(){
+  try{const d=await api('/api/status');
+    if(!d.accounts.length){accountsBox.innerHTML='<p class="err">Belum ada akun Muse terhubung. Admin perlu menambahkan akun lewat panel admin.</p>';return}
+    accountsBox.innerHTML='<table><tr><th>Label</th><th>Aktif</th><th>Cookie</th><th>Video 24 jam</th></tr>'+
+      d.accounts.map(a=>`<tr><td>${esc(a.label||'-')}</td><td>${a.enabled?'ya':'tidak'}</td><td>${a.cookie_count??'-'}</td><td>${a.video_24h_count??0}</td></tr>`).join('')+'</table>';
+  }catch(e){accountsBox.textContent=e.message}
+}
+async function loadIp(){
+  ipBox.textContent='Memuat…';
+  try{const d=await api('/api/ip');ipBox.textContent=d.ip?('IP server: '+d.ip+(d.location?' ('+d.location+')':'')+(d.isp?' · '+d.isp:'')):(d.message||'Tidak diketahui')}
+  catch(e){ipBox.textContent=e.message}
+}
+async function loadBilling(){
+  try{const d=await api('/api/billing');
+    const exp=d.expires_at?new Date(d.expires_at*1000).toLocaleString('id-ID'):(d.permanent?'permanen':'-');
+    const stLabel={active:'aktif',paused:'terjeda',expired:'habis',revoked:'dicabut'}[d.status]||d.status;
+    billingBox.innerHTML=`<table><tr><td>${d.voucher?'Akses':'Username'}</td><td>${esc(d.username)}</td></tr>
+    <tr><td>Status</td><td>${esc(stLabel)}</td></tr>
+    <tr><td>Sisa waktu aktif</td><td>${['active','paused'].includes(d.status)?fmtRemaining(d.remaining_seconds):'-'}</td></tr>
+    ${d.voucher?'<tr><td>Keterangan</td><td>Durasi terjeda saat kamu keluar atau 10 menit tidak ada aktivitas. Kode yang sama bisa dipakai masuk lagi selama sisa waktu masih ada.</td></tr>':`<tr><td>Kedaluwarsa</td><td>${esc(exp)}</td></tr>`}</table>`;
+  }catch(e){billingBox.textContent=e.message}
+  if(me.admin){adminBox.classList.remove('hidden');voucherAdminBox.classList.remove('hidden');loadUsers();loadVouchers()}
+}
+const VOUCHER_STATUS={unused:'belum dipakai',active:'aktif',paused:'terjeda',expired:'habis',revoked:'dicabut'};
+async function loadVouchers(){
+  try{const d=await api('/api/admin/vouchers');
+    if(!d.vouchers.length){vouchersBox.innerHTML='<p class="muted">Belum ada voucher. Generate di atas.</p>';return}
+    vouchersBox.innerHTML='<table><tr><th>Kode</th><th>Durasi</th><th>Status</th><th>Sisa</th><th>Catatan</th><th>Aksi</th></tr>'+
+    d.vouchers.map(v=>`<tr><td><b style="letter-spacing:1px">${esc(v.code)}</b></td><td>${esc(v.preset)}</td>
+      <td>${esc(VOUCHER_STATUS[v.status]||v.status)}</td>
+      <td>${['active','paused','unused'].includes(v.status)?fmtRemaining(v.remaining_seconds):'-'}</td>
+      <td>${esc(v.note||'-')}</td>
+      <td><button onclick="copyCode('${esc(v.code)}')">Salin</button>
+      ${v.status!=='revoked'?`<button onclick="revokeVoucher('${esc(v.id)}')">Cabut</button>`:''}</td></tr>`).join('')+'</table>';
+  }catch(e){vouchersBox.textContent=e.message}
+}
+async function generateVouchers(){
+  voucherMsg.textContent='Membuat kode…';voucherMsg.className='muted';
+  try{const d=await api('/api/admin/vouchers',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({preset:voucherPreset.value,count:parseInt(voucherCount.value)||1,note:voucherNote.value})});
+    voucherMsg.innerHTML='Kode baru: <b>'+d.vouchers.map(v=>esc(v.code)).join(', ')+'</b>';
+    voucherMsg.className='ok';loadVouchers();
+  }catch(e){voucherMsg.textContent=e.message;voucherMsg.className='err'}
+}
+async function copyCode(code){
+  try{await navigator.clipboard.writeText(code);voucherMsg.textContent='Kode '+code+' tersalin.';voucherMsg.className='ok'}
+  catch(e){prompt('Salin kode ini:',code)}
+}
+async function revokeVoucher(id){
+  if(!confirm('Cabut voucher ini? Pengguna yang sedang aktif langsung kehilangan akses.'))return;
+  try{await api(`/api/admin/vouchers/${id}/revoke`,{method:'POST'});loadVouchers()}
+  catch(e){alert(e.message)}
+}
+async function loadUsers(){
+  try{const d=await api('/api/admin/users');
+    if(!d.users.length){usersBox.innerHTML='<p class="muted">Belum ada user terdaftar.</p>';return}
+    usersBox.innerHTML='<table><tr><th>Username</th><th>Status</th><th>Sisa</th><th>Aksi</th></tr>'+
+    d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.status)}</td>
+      <td>${u.status==='active'?fmtRemaining(u.remaining_seconds):'-'}</td>
+      <td><select id="preset-${esc(u.username)}" style="width:auto">
+        <option value="1_jam">1 jam</option><option value="1_hari">1 hari</option>
+        <option value="7_hari">7 hari</option><option value="30_hari">30 hari</option>
+        <option value="permanen">Permanen</option></select>
+      <button onclick="approveUser('${esc(u.username)}')">Setujui</button>
+      <button onclick="revokeUser('${esc(u.username)}')">Cabut</button></td></tr>`).join('')+'</table>';
+  }catch(e){usersBox.textContent=e.message}
+}
+async function approveUser(u){
+  const preset=document.getElementById('preset-'+u).value;
+  try{await api(`/api/admin/users/${u}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({preset})});loadUsers()}
+  catch(e){alert(e.message)}
+}
+async function revokeUser(u){
+  try{await api(`/api/admin/users/${u}/revoke`,{method:'POST'});loadUsers()}catch(e){alert(e.message)}
+}
+/* ===== Fitur porting bot: job polling generik ===== */
+let currentJobId=null, jobTimer=null;
+async function pollJob(jobId,msgEl,progEl,onDone){
+  currentJobId=jobId;
+  if(progEl)progEl.classList.remove('hidden');
+  clearInterval(jobTimer);
+  const tick=async()=>{
+    try{
+      const d=await api('/api/jobs/'+jobId);
+      if(progEl)progEl.value=d.progress||5;
+      if(msgEl){msgEl.textContent=d.message||d.status;msgEl.className=d.status==='failed'?'err':'muted'}
+      if(['completed','failed','cancelled'].includes(d.status)){
+        clearInterval(jobTimer);currentJobId=null;
+        if(onDone)onDone(d);
+      }
+    }catch(e){
+      clearInterval(jobTimer);currentJobId=null;
+      if(msgEl){msgEl.textContent=e.message;msgEl.className='err'}
+    }
+  };
+  tick();jobTimer=setInterval(tick,3000);
+}
+async function stopJob(){
+  if(!currentJobId){alert('Tidak ada proses background yang sedang jalan');return}
+  try{await api('/api/jobs/'+currentJobId+'/cancel',{method:'POST'});alert('Proses dihentikan')}
+  catch(e){alert(e.message)}
+}
+function auditHtml(a){
+  if(!a)return'';
+  const rows=(a.results||[]).map(r=>`<tr><td>${esc(r.num)}</td><td>${esc(r.severity||'-')}</td><td>${esc((r.issues||[]).join('; ')||(r.warnings||[]).join('; ')||'OK')}</td></tr>`).join('');
+  return `<p>Audit QC: <b>${a.ok_count??0} OK</b>, ${a.warn_count??0} peringatan, ${a.fail_count??0} bermasalah.</p>`+
+    (rows?`<table><tr><th>No</th><th>Status</th><th>Catatan</th></tr>${rows}</table>`:'');
+}
+
+/* ===== Storyboard ===== */
+let sbCurrent=null;
+function sbModeChange(){
+  sbManualBox.classList.toggle('hidden',sbMode.value!=='manual');
+  sbAiBox.classList.toggle('hidden',sbMode.value!=='ai');
+}
+async function loadStoryboards(){
+  try{
+    const d=await api('/api/storyboard');
+    if(!d.storyboards.length){sbList.innerHTML='<p>Belum ada storyboard. Buat yang pertama di bawah.</p>';return}
+    sbList.innerHTML='<table><tr><th>Judul</th><th>Progres</th><th>Aksi</th></tr>'+
+      d.storyboards.map(sb=>`<tr><td>${esc(sb.title)}${me.admin&&sb.owner?` <span class="muted">(${esc(sb.owner)})</span>`:''}</td><td>${sb.done_count}/${sb.episodes.length} ep</td>
+      <td><button onclick="openStoryboard('${esc(sb.id)}')">Buka</button>
+      <button onclick="deleteStoryboard('${esc(sb.id)}')">Hapus</button></td></tr>`).join('')+'</table>';
+  }catch(e){sbList.textContent=e.message}
+}
+async function createStoryboard(){
+  sbCreateMsg.className='muted';sbCreateMsg.textContent='Membuat storyboard…';
+  const body={mode:sbMode.value,title:sbTitle.value,episodes_text:sbEpisodes.value,
+    premise:sbPremise.value,num_episodes:+sbNumEps.value||4,duration:+sbDur.value||10,
+    aspect_ratio:sbRatio.value,style:sbStyle.value,characters:sbChars.value,transition:sbTrans.value};
+  try{
+    const d=await api('/api/storyboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(d.id){pollJob(d.id,sbCreateMsg,sbCreateProg,j=>{loadStoryboards();if(j.result&&j.result.storyboard)renderSbDetail(j.result.storyboard)})}
+    else{sbCreateMsg.textContent='Storyboard dibuat.';loadStoryboards();renderSbDetail(d.storyboard)}
+  }catch(e){sbCreateMsg.textContent=e.message;sbCreateMsg.className='err'}
+}
+async function openStoryboard(id){
+  try{const d=await api('/api/storyboard/'+id);renderSbDetail(d.storyboard)}
+  catch(e){alert(e.message)}
+}
+async function deleteStoryboard(id){
+  if(!confirm('Hapus storyboard ini beserta foto referensinya?'))return;
+  try{await api('/api/storyboard/'+id,{method:'DELETE'});sbDetail.innerHTML='';loadStoryboards()}
+  catch(e){alert(e.message)}
+}
+function renderSbDetail(sb){
+  sbCurrent=sb;
+  const eps=sb.episodes.map(e=>`<tr><td>${e.num}</td><td><b>${esc(e.title)}</b><br><span class="muted">${esc(e.prompt)}</span>
+    ${e.url?`<br><video class="result" controls src="${esc(e.url)}"></video><br><a href="${esc(e.url)}" download>Unduh Ep ${e.num}</a>`:''}</td>
+    <td>${esc(e.status)}</td>
+    <td><button onclick="renderSbEp(${e.num})">Render</button>
+    <button onclick="editSbEp(${e.num})">Edit</button></td></tr>`).join('');
+  sbDetail.innerHTML=`<div class="card">
+    <h3 style="margin-top:0">${esc(sb.title)}</h3>
+    <p class="muted">Gaya: ${esc(sb.style||'-')}<br>Karakter: ${esc(sb.characters||'-')}<br>
+    Format: ${sb.duration}d · ${esc(sb.aspect_ratio)} · Foto ref: ${sb.ref_count} · Progres: ${sb.done_count}/${sb.episodes.length} episode</p>
+    <div class="row">
+      <div><label>Transisi AI</label><select id="sbDTrans">
+        <option value="new" ${sb.transition==='new'?'selected':''}>Adegan Baru</option>
+        <option value="lastframe" ${sb.transition==='lastframe'?'selected':''}>Frame Terakhir</option>
+        <option value="extend" ${sb.transition==='extend'?'selected':''}>Lanjutkan Video</option></select></div>
+      <div><label>Transisi Edit</label><select id="sbDEditTrans">
+        <option value="crossfade" ${sb.edit_transition==='crossfade'?'selected':''}>Crossfade</option>
+        <option value="fadeblack" ${sb.edit_transition==='fadeblack'?'selected':''}>Fade Hitam</option>
+        <option value="cut" ${sb.edit_transition==='cut'?'selected':''}>Cut Langsung</option></select></div>
+      <div><label>Audit Dialog</label><select id="sbDSpeech">
+        <option value="0" ${!sb.speech_qc?'selected':''}>OFF</option>
+        <option value="1" ${sb.speech_qc?'selected':''}>ON</option></select></div>
+    </div>
+    <p><button onclick="saveSbMeta()">Simpan Pengaturan</button>
+    <button class="primary" onclick="renderSbEp(0)">Render Semua Sisa</button>
+    <button onclick="stopJob()">Stop</button></p>
+    <table><tr><th>Ep</th><th>Judul &amp; Prompt</th><th>Status</th><th>Aksi</th></tr>${eps}</table>
+    <h4>Tambah Episode</h4>
+    <label>Prompt manual / arahan AI</label><textarea id="sbNewEp" rows="2" placeholder="Isi prompt untuk manual, atau arahan untuk AI melanjutkan"></textarea>
+    <p><button onclick="addSbEp('manual')">Tambah Manual</button>
+    <button onclick="addSbEp('ai')">AI Lanjutkan</button></p>
+    <h4>Foto Referensi Karakter (${sb.ref_count})</h4>
+    <input type="file" id="sbRefFile" accept="image/jpeg,image/png,image/webp">
+    <p><button onclick="uploadSbRef()">Upload Foto Ref</button>
+    <button onclick="clearSbRef()">Hapus Semua Foto Ref</button></p>
+    <h4>Audit &amp; Gabung</h4>
+    <p><button onclick="auditSb()">Audit QC</button>
+    <button class="primary" onclick="mergeSb(false)">Gabung Jadi 1 Video</button>
+    <button onclick="mergeSb(true)">Gabung Paksa</button></p>
+    ${sb.merged_url?`<video class="result" controls src="${esc(sb.merged_url)}"></video><p><a href="${esc(sb.merged_url)}" download>Unduh Video Gabungan</a></p>`:''}
+    <progress id="sbProg" class="hidden" max="100" value="5"></progress>
+    <p id="sbMsg" class="muted"></p><div id="sbAuditBox"></div>
+  </div>`;
+  sbDetail.scrollIntoView({behavior:'smooth'});
+}
+async function saveSbMeta(){
+  try{
+    const d=await api('/api/storyboard/'+sbCurrent.id,{method:'PATCH',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({transition:sbDTrans.value,edit_transition:sbDEditTrans.value,speech_qc:sbDSpeech.value==='1'})});
+    renderSbDetail(d.storyboard);
+  }catch(e){alert(e.message)}
+}
+async function editSbEp(num){
+  const ep=sbCurrent.episodes.find(e=>e.num===num);
+  const prompt=window.prompt('Prompt Episode '+num,ep?ep.prompt:'');
+  if(prompt===null)return;
+  try{
+    const d=await api(`/api/storyboard/${sbCurrent.id}/episodes/${num}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});
+    renderSbDetail(d.storyboard);
+  }catch(e){alert(e.message)}
+}
+async function addSbEp(mode){
+  const text=document.getElementById('sbNewEp').value;
+  try{
+    const d=await api(`/api/storyboard/${sbCurrent.id}/episodes`,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({mode,prompt:text,instruction:text})});
+    if(d.id){pollJob(d.id,sbMsg,sbProg,j=>{if(j.result&&j.result.storyboard)renderSbDetail(j.result.storyboard);loadStoryboards()})}
+    else{renderSbDetail(d.storyboard);loadStoryboards()}
+  }catch(e){alert(e.message)}
+}
+async function uploadSbRef(){
+  const f=sbRefFile.files[0];if(!f){alert('Pilih foto dulu');return}
+  const fd=new FormData();fd.append('image',f);
+  try{const d=await api(`/api/storyboard/${sbCurrent.id}/ref`,{method:'POST',body:fd});renderSbDetail(d.storyboard)}
+  catch(e){alert(e.message)}
+}
+async function clearSbRef(){
+  try{const d=await api(`/api/storyboard/${sbCurrent.id}/ref`,{method:'DELETE'});renderSbDetail(d.storyboard)}
+  catch(e){alert(e.message)}
+}
+async function renderSbEp(num){
+  try{
+    const d=await api(`/api/storyboard/${sbCurrent.id}/render?ep_num=${num}`,{method:'POST'});
+    pollJob(d.id,sbMsg,sbProg,j=>{loadStoryboards();openStoryboard(sbCurrent.id)});
+  }catch(e){sbMsg.textContent=e.message;sbMsg.className='err'}
+}
+async function auditSb(){
+  try{
+    const d=await api(`/api/storyboard/${sbCurrent.id}/audit`,{method:'POST'});
+    pollJob(d.id,sbMsg,sbProg,j=>{if(j.result)sbAuditBox.innerHTML=auditHtml(j.result.audit)});
+  }catch(e){alert(e.message)}
+}
+async function mergeSb(force){
+  try{
+    const d=await api(`/api/storyboard/${sbCurrent.id}/merge?force=${force}`,{method:'POST'});
+    pollJob(d.id,sbMsg,sbProg,j=>{
+      if(j.result&&j.result.audit)sbAuditBox.innerHTML=auditHtml(j.result.audit);
+      openStoryboard(sbCurrent.id);loadStoryboards();
+    });
+  }catch(e){alert(e.message)}
+}
+
+/* ===== Studio Narasi ===== */
+let narCurrent=null;
+async function loadNarrations(){
+  try{
+    const d=await api('/api/narration');
+    if(!d.projects.length){narList.innerHTML='<p>Belum ada proyek narasi. Upload audio pertamamu di bawah.</p>';return}
+    narList.innerHTML='<table><tr><th>Judul</th><th>Progres</th><th>Aksi</th></tr>'+
+      d.projects.map(p=>`<tr><td>${esc(p.title)}${me.admin&&p.owner?` <span class="muted">(${esc(p.owner)})</span>`:''}</td><td>${p.done_count}/${p.segments.length} segmen</td>
+      <td><button onclick="openNarration('${esc(p.id)}')">Buka</button>
+      <button onclick="deleteNarration('${esc(p.id)}')">Hapus</button></td></tr>`).join('')+'</table>';
+  }catch(e){narList.textContent=e.message}
+}
+async function createNarration(){
+  const f=narAudio.files[0];
+  if(!f){alert('Pilih file audio dulu');return}
+  narCreateMsg.className='muted';narCreateMsg.textContent='Mengunggah & memproses audio…';
+  const fd=new FormData();fd.append('audio',f);fd.append('theme',narTheme.value);
+  fd.append('aspect_ratio',narRatio.value);fd.append('ai_bg_volume',narBg.value);
+  try{
+    const d=await api('/api/narration',{method:'POST',body:fd});
+    pollJob(d.id,narCreateMsg,narCreateProg,j=>{loadNarrations();if(j.result&&j.result.project)renderNarDetail(j.result.project)});
+  }catch(e){narCreateMsg.textContent=e.message;narCreateMsg.className='err'}
+}
+async function openNarration(id){
+  try{const d=await api('/api/narration/'+id);renderNarDetail(d.project)}
+  catch(e){alert(e.message)}
+}
+async function deleteNarration(id){
+  if(!confirm('Hapus proyek narasi ini beserta audionya?'))return;
+  try{await api('/api/narration/'+id,{method:'DELETE'});narDetail.innerHTML='';loadNarrations()}
+  catch(e){alert(e.message)}
+}
+function renderNarDetail(p){
+  narCurrent=p;
+  const segs=p.segments.map(s=>`<tr><td>${s.num}</td>
+    <td>${s.kind==='narration'?'🎙':'🎭'} <b>${esc(s.title)}</b> (${Math.round(s.duration||0)}d)
+    ${s.transcript?`<br><span class="muted">“${esc(s.transcript)}”</span>`:''}
+    <br><span class="muted">${esc(s.prompt)}</span>
+    ${s.url?`<br><video class="result" controls src="${esc(s.url)}"></video><br><a href="${esc(s.url)}" download>Unduh Segmen ${s.num}</a>`:''}</td>
+    <td>${esc(s.status)}</td>
+    <td><button onclick="renderNarSeg(${s.num})">Render</button>
+    <button onclick="editNarSeg(${s.num})">Edit</button>
+    ${s.kind==='insert'?`<button onclick="deleteNarSeg(${s.num})">Hapus</button>`:''}</td></tr>`).join('');
+  narDetail.innerHTML=`<div class="card">
+    <h3 style="margin-top:0">${esc(p.title)}</h3>
+    <p class="muted">Audio asli: ${Math.round(p.audio_duration||0)} detik · Rasio ${esc(p.aspect_ratio)} ·
+    Foto ref: ${p.ref_count} · Progres: ${p.done_count}/${p.segments.length} segmen<br>
+    Gaya: ${esc(p.style||'-')}<br>Karakter: ${esc(p.characters||'-')}</p>
+    <div class="row">
+      <div><label>Transisi Edit</label><select id="narDEditTrans">
+        <option value="cut" ${p.edit_transition==='cut'?'selected':''}>Cut Langsung</option>
+        <option value="crossfade" ${p.edit_transition==='crossfade'?'selected':''}>Crossfade</option>
+        <option value="fadeblack" ${p.edit_transition==='fadeblack'?'selected':''}>Fade Hitam</option></select></div>
+      <div><label>Audit Dialog</label><select id="narDSpeech">
+        <option value="0" ${!p.speech_qc?'selected':''}>OFF</option>
+        <option value="1" ${p.speech_qc?'selected':''}>ON</option></select></div>
+    </div>
+    <p><button onclick="saveNarMeta()">Simpan Pengaturan</button>
+    <button class="primary" onclick="renderNarSeg(0)">Render Semua Sisa</button>
+    <button onclick="stopJob()">Stop</button></p>
+    <table><tr><th>No</th><th>Segmen</th><th>Status</th><th>Aksi</th></tr>${segs}</table>
+    <h4>Sisipkan Kisah</h4>
+    <div class="row">
+      <div><label>Setelah segmen nomor</label><input type="number" id="narInsAfter" value="1" min="0"></div>
+      <div><label>Durasi (detik)</label><input type="number" id="narInsDur" value="15" min="4" max="30"></div>
+    </div>
+    <label>Judul sisipan</label><input id="narInsTitle" placeholder="Sisipan Kisah">
+    <label>Prompt adegan kisah</label><textarea id="narInsPrompt" rows="2"></textarea>
+    <p><button onclick="insertNarStory()">Sisipkan</button></p>
+    <h4>Foto Referensi Karakter (${p.ref_count})</h4>
+    <input type="file" id="narRefFile" accept="image/jpeg,image/png,image/webp">
+    <p><button onclick="uploadNarRef()">Upload Foto Ref</button>
+    <button onclick="clearNarRef()">Hapus Semua Foto Ref</button></p>
+    <h4>Audit &amp; Gabung</h4>
+    <p><button onclick="auditNar()">Audit QC</button>
+    <button class="primary" onclick="mergeNar(false)">Gabung Jadi Film Utuh</button>
+    <button onclick="mergeNar(true)">Gabung Paksa</button></p>
+    ${p.merged_url?`<video class="result" controls src="${esc(p.merged_url)}"></video><p><a href="${esc(p.merged_url)}" download>Unduh Video Gabungan</a></p>`:''}
+    <progress id="narProg" class="hidden" max="100" value="5"></progress>
+    <p id="narMsg" class="muted"></p><div id="narAuditBox"></div>
+  </div>`;
+  narDetail.scrollIntoView({behavior:'smooth'});
+}
+async function saveNarMeta(){
+  try{
+    const d=await api('/api/narration/'+narCurrent.id,{method:'PATCH',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({edit_transition:narDEditTrans.value,speech_qc:narDSpeech.value==='1'})});
+    renderNarDetail(d.project);
+  }catch(e){alert(e.message)}
+}
+async function editNarSeg(num){
+  const seg=narCurrent.segments.find(s=>s.num===num);
+  const prompt=window.prompt('Prompt Segmen '+num,seg?seg.prompt:'');
+  if(prompt===null)return;
+  try{
+    const d=await api(`/api/narration/${narCurrent.id}/segments/${num}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});
+    renderNarDetail(d.project);
+  }catch(e){alert(e.message)}
+}
+async function deleteNarSeg(num){
+  if(!confirm('Hapus segmen sisipan ini?'))return;
+  try{const d=await api(`/api/narration/${narCurrent.id}/segments/${num}`,{method:'DELETE'});renderNarDetail(d.project)}
+  catch(e){alert(e.message)}
+}
+async function insertNarStory(){
+  try{
+    const d=await api(`/api/narration/${narCurrent.id}/insert`,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({after_num:+narInsAfter.value||0,title:narInsTitle.value,prompt:narInsPrompt.value,duration:+narInsDur.value||15})});
+    renderNarDetail(d.project);
+  }catch(e){alert(e.message)}
+}
+async function uploadNarRef(){
+  const f=narRefFile.files[0];if(!f){alert('Pilih foto dulu');return}
+  const fd=new FormData();fd.append('image',f);
+  try{const d=await api(`/api/narration/${narCurrent.id}/ref`,{method:'POST',body:fd});renderNarDetail(d.project)}
+  catch(e){alert(e.message)}
+}
+async function clearNarRef(){
+  try{const d=await api(`/api/narration/${narCurrent.id}/ref`,{method:'DELETE'});renderNarDetail(d.project)}
+  catch(e){alert(e.message)}
+}
+async function renderNarSeg(num){
+  try{
+    const d=await api(`/api/narration/${narCurrent.id}/render?seg_num=${num}`,{method:'POST'});
+    pollJob(d.id,narMsg,narProg,j=>{loadNarrations();openNarration(narCurrent.id)});
+  }catch(e){narMsg.textContent=e.message;narMsg.className='err'}
+}
+async function auditNar(){
+  try{
+    const d=await api(`/api/narration/${narCurrent.id}/audit`,{method:'POST'});
+    pollJob(d.id,narMsg,narProg,j=>{if(j.result)narAuditBox.innerHTML=auditHtml(j.result.audit)});
+  }catch(e){alert(e.message)}
+}
+async function mergeNar(force){
+  try{
+    const d=await api(`/api/narration/${narCurrent.id}/merge?force=${force}`,{method:'POST'});
+    pollJob(d.id,narMsg,narProg,j=>{
+      if(j.result&&j.result.audit)narAuditBox.innerHTML=auditHtml(j.result.audit);
+      openNarration(narCurrent.id);loadNarrations();
+    });
+  }catch(e){alert(e.message)}
+}
+
+/* ===== Login OTP ===== */
+async function startOtpLogin(){
+  otpMsg.className='muted';otpMsg.textContent='Memulai login OTP…';otpResult.innerHTML='';
+  try{
+    const d=await api('/api/otp/login',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({emails:otpEmails.value,label:otpLabel.value})});
+    pollJob(d.id,otpMsg,otpProg,j=>{
+      if(j.result&&j.result.results){
+        otpResult.innerHTML='<table><tr><th>Email</th><th>Hasil</th></tr>'+
+          j.result.results.map(r=>`<tr><td>${esc(r.email)}</td><td>${r.ok?'✅ Berhasil (cookie: '+esc(r.cookie_count)+')':'❌ '+esc(r.error||'Gagal')}</td></tr>`).join('')+'</table>';
+      }
+    });
+  }catch(e){otpMsg.textContent=e.message;otpMsg.className='err'}
+}
+async function otpNewEmail(){
+  otpMsg.className='muted';otpMsg.textContent='Membuat email baru…';
+  try{
+    const d=await api('/api/email/new',{method:'POST',body:new FormData()});
+    otpEmails.value=d.address;
+    otpMsg.textContent='Email baru: '+d.address+' — klik Mulai Login OTP.';
+    otpMsg.className='ok';
+  }catch(e){otpMsg.textContent=e.message;otpMsg.className='err'}
+}
+
+/* ===== VPN ===== */
+async function loadVpn(){
+  try{
+    const d=await api('/api/vpn/status');
+    const ip=d.ip||{};
+    vpnBox.innerHTML=`<table>
+      <tr><td>Status</td><td>${d.connected?'🟢 Terhubung ('+esc(d.interface||'')+')':'⚪ Tidak aktif'}</td></tr>
+      <tr><td>IP Publik</td><td>${esc(ip.ip||'tidak diketahui')}${ip.location?' ('+esc(ip.location)+')':''}${ip.isp?' · '+esc(ip.isp):''}</td></tr>
+      <tr><td>OpenVPN terpasang</td><td>${d.openvpn_installed?'ya':'belum (VPN belum bisa dihubungkan di server ini)'}</td></tr>
+      <tr><td>Profil tersimpan</td><td>${d.profiles.length}</td></tr></table>
+      <p class="err">⚠️ ${esc(d.warning)}</p>`+
+      (d.profiles.length?'<table><tr><th>Profil</th><th>Auth</th><th>Aksi</th></tr>'+
+        d.profiles.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.has_auth?'tersimpan':'-'}</td>
+        <td><button onclick="connectVpn('${esc(p.name)}')">Hubungkan</button>
+        <button onclick="deleteVpn('${esc(p.name)}')">Hapus</button></td></tr>`).join('')+'</table>':'<p>Belum ada profil .ovpn.</p>')+
+      (d.connected?'<p><button onclick="disconnectVpn()">Putuskan VPN</button></p>':'');
+  }catch(e){vpnBox.textContent=e.message}
+}
+async function uploadVpn(){
+  const f=vpnFile.files[0];if(!f){alert('Pilih file .ovpn dulu');return}
+  const fd=new FormData();fd.append('file',f);fd.append('username',vpnUser.value);fd.append('password',vpnPass.value);
+  try{const d=await api('/api/vpn/profiles',{method:'POST',body:fd});
+    vpnMsg.textContent='Profil '+d.profile+' tersimpan.';vpnMsg.className='ok';loadVpn();
+  }catch(e){vpnMsg.textContent=e.message;vpnMsg.className='err'}
+}
+async function deleteVpn(name){
+  if(!confirm('Hapus profil '+name+'?'))return;
+  try{await api('/api/vpn/profiles/'+encodeURIComponent(name),{method:'DELETE'});loadVpn()}
+  catch(e){alert(e.message)}
+}
+async function setVpnAuth(){
+  try{
+    const d=await api('/api/vpn/auth',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:vpnGUser.value,password:vpnGPass.value})});
+    vpnMsg.textContent='Kredensial global disimpan ke '+d.updated_profiles+' profil.';vpnMsg.className='ok';
+  }catch(e){vpnMsg.textContent=e.message;vpnMsg.className='err'}
+}
+async function connectVpn(name){
+  if(!confirm('Hubungkan VPN '+name+'? Rute jaringan server akan berubah dan bisa memutus akses web bila profil salah.'))return;
+  vpnMsg.className='muted';vpnMsg.textContent='Menghubungkan VPN…';
+  try{const d=await api('/api/vpn/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile:name})});
+    vpnMsg.textContent=d.message;vpnMsg.className='ok';loadVpn();
+  }catch(e){vpnMsg.textContent=e.message;vpnMsg.className='err';loadVpn()}
+}
+async function disconnectVpn(){
+  try{const d=await api('/api/vpn/disconnect',{method:'POST'});
+    vpnMsg.textContent=d.message;vpnMsg.className='ok';loadVpn();
+  }catch(e){vpnMsg.textContent=e.message;vpnMsg.className='err'}
+}
+
+/* ===== Proxy ===== */
+let proxyAccounts=[];
+function proxyLabel(p){
+  if(!p)return'Tidak ada';
+  return p.server+(p.username?' (user: '+p.username+(p.has_password?', password tersimpan':'')+')':'');
+}
+async function loadProxy(){
+  try{
+    const d=await api('/api/proxy');
+    proxyAccounts=d.accounts||[];
+    const accOpts=proxyAccounts.map(a=>`<option value="${esc(a.id)}">${esc(a.label||a.id)}</option>`).join('');
+    proxyBox.innerHTML=`<table>
+      <tr><td>Proxy Default (Global)</td><td>${esc(proxyLabel(d.default_proxy))}</td></tr>
+      <tr><td>Akun memakai proxy</td><td>${d.accounts_with_proxy}/${proxyAccounts.length}</td></tr></table>
+      <h3>Proxy Tersimpan</h3>`+
+      (d.saved.length?'<table><tr><th>Label</th><th>Proxy</th><th>Aksi</th></tr>'+
+        d.saved.map(p=>`<tr><td>${esc(p.label)}${p.selected?' ✅':''}</td><td>${esc(proxyLabel(p.proxy))}</td>
+        <td><button onclick="testProxy('${esc(p.id)}')">Tes</button>
+        <button onclick="applyProxy('${esc(p.id)}','global')">Pasang Global</button>
+        <select id="pxacc-${esc(p.id)}" style="width:auto">${accOpts}</select>
+        <button onclick="applyProxy('${esc(p.id)}','account')">Pasang per Akun</button>
+        <button onclick="deleteProxy('${esc(p.id)}')">Hapus</button></td></tr>`).join('')+'</table>'
+        :'<p>Belum ada proxy tersimpan.</p>')+
+      '<h3>Proxy per Akun</h3>'+
+      (proxyAccounts.length?'<table><tr><th>Akun</th><th>Proxy</th><th>Aksi</th></tr>'+
+        proxyAccounts.map(a=>`<tr><td>${esc(a.label||a.id)}</td><td>${esc(proxyLabel(a.proxy))}</td>
+        <td>${a.proxy?`<button onclick="testAccountProxy('${esc(a.id)}')">Tes Proxy Akun</button>`:''}</td></tr>`).join('')+'</table>'
+        :'<p>Belum ada akun Muse terhubung.</p>');
+  }catch(e){proxyBox.textContent=e.message}
+}
+async function addProxy(){
+  try{
+    await api('/api/proxy',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({label:proxyLabel.value,proxy:proxyRaw.value})});
+    proxyRaw.value='';proxyMsg.textContent='Proxy tersimpan.';proxyMsg.className='ok';loadProxy();
+  }catch(e){proxyMsg.textContent=e.message;proxyMsg.className='err'}
+}
+async function deleteProxy(id){
+  if(!confirm('Hapus proxy tersimpan ini?'))return;
+  try{await api('/api/proxy/'+id,{method:'DELETE'});loadProxy()}
+  catch(e){alert(e.message)}
+}
+async function testProxy(id){
+  proxyMsg.className='muted';proxyMsg.textContent='Mengetes proxy…';
+  try{const d=await api(`/api/proxy/${id}/test`,{method:'POST'});
+    proxyMsg.textContent=d.ok?('🟢 Proxy jalan, IP keluar: '+d.exit_ip):('🔴 '+(d.message||'Proxy gagal'));
+    proxyMsg.className=d.ok?'ok':'err';
+  }catch(e){proxyMsg.textContent=e.message;proxyMsg.className='err'}
+}
+async function applyProxy(id,scope){
+  const account_id=scope==='account'?(document.getElementById('pxacc-'+id)||{}).value||'':'';
+  try{
+    const d=await api(`/api/proxy/${id}/apply`,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({scope,account_id})});
+    proxyMsg.textContent=d.message;proxyMsg.className='ok';loadProxy();
+  }catch(e){proxyMsg.textContent=e.message;proxyMsg.className='err'}
+}
+async function clearProxy(){
+  if(!confirm('Hapus proxy dari semua akun dan default global?'))return;
+  try{const d=await api('/api/proxy/clear',{method:'POST'});
+    proxyMsg.textContent=d.message;proxyMsg.className='ok';loadProxy();
+  }catch(e){proxyMsg.textContent=e.message;proxyMsg.className='err'}
+}
+async function testAccountProxy(aid){
+  proxyMsg.className='muted';proxyMsg.textContent='Mengetes proxy akun…';
+  try{const d=await api(`/api/proxy/accounts/${aid}/test`,{method:'POST'});
+    proxyMsg.textContent=(d.ok?'🟢 IP keluar: '+d.exit_ip+' · Sesi: '+(d.session_ok?'OK':'cek'):'🔴 '+(d.message||'Gagal'));
+    proxyMsg.className=d.ok?'ok':'err';
+  }catch(e){proxyMsg.textContent=e.message;proxyMsg.className='err'}
+}
+
+/* ===== Google Drive ===== */
+async function loadGdrive(){
+  try{
+    const d=await api('/api/gdrive/status');
+    gdFolder.value=d.folder;gdAuto.value=d.auto_upload?'1':'0';
+    gdriveBox.innerHTML=`<table>
+      <tr><td>Status</td><td>${d.connected?'🟢 Terhubung':'⚪ Belum terhubung'}</td></tr>
+      <tr><td>rclone terpasang</td><td>${d.installed?'ya':'belum'}</td></tr>
+      ${d.quota?`<tr><td>Kuota</td><td>${esc(d.quota)}</td></tr>`:''}
+      <tr><td>Folder tujuan</td><td>${esc(d.folder)}</td></tr>
+      <tr><td>Auto-upload</td><td>${d.auto_upload?'ON':'OFF'}</td></tr>
+      <tr><td>Client ID pribadi</td><td>${d.has_custom_client?'tersimpan':'belum (pakai default rclone)'}</td></tr></table>`+
+      (d.connected?'':'<p class="muted">'+esc(d.setup_hint)+'</p>')+
+      '<h3>Video di Server</h3>'+
+      (d.local_files.length?'<table><tr><th>File</th><th>Sumber</th><th>Ukuran</th><th>Aksi</th></tr>'+
+        d.local_files.map(f=>`<tr><td>${esc(f.name)}</td><td>${esc(f.source)}</td><td>${f.size_mb} MB</td>
+        <td><button onclick="uploadGdriveLocal('${esc(f.name)}','${esc(f.source)}')">Upload ke Drive</button></td></tr>`).join('')+'</table>'
+        :'<p>Belum ada video hasil render di server.</p>')+
+      '<h3>Upload Terakhir</h3>'+
+      (d.uploads.length?'<table><tr><th>File</th><th>Tujuan</th><th>Link</th></tr>'+
+        d.uploads.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.remote_path||'')}</td>
+        <td>${u.url?`<a href="${esc(u.url)}" target="_blank" rel="noopener">Buka</a>`:'-'}</td></tr>`).join('')+'</table>'
+        :'<p>Belum ada riwayat upload.</p>');
+  }catch(e){gdriveBox.textContent=e.message}
+}
+async function connectGdrive(){
+  gdMsg.className='muted';gdMsg.textContent='Menghubungkan Google Drive…';
+  try{
+    const d=await api('/api/gdrive/connect',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({token:gdToken.value,client_id:gdClientId.value,client_secret:gdClientSecret.value})});
+    gdToken.value='';gdMsg.textContent=d.message;gdMsg.className='ok';loadGdrive();
+  }catch(e){gdMsg.textContent=e.message;gdMsg.className='err'}
+}
+async function disconnectGdrive(){
+  if(!confirm('Putuskan koneksi Google Drive?'))return;
+  try{const d=await api('/api/gdrive/disconnect',{method:'POST'});
+    gdMsg.textContent=d.message;gdMsg.className='ok';loadGdrive();
+  }catch(e){gdMsg.textContent=e.message;gdMsg.className='err'}
+}
+async function saveGdriveSettings(){
+  try{
+    await api('/api/gdrive/settings',{method:'PATCH',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({folder:gdFolder.value,auto_upload:gdAuto.value==='1'})});
+    gdMsg.textContent='Pengaturan Drive disimpan.';gdMsg.className='ok';loadGdrive();
+  }catch(e){gdMsg.textContent=e.message;gdMsg.className='err'}
+}
+async function uploadGdriveLocal(name,source){
+  gdMsg.className='muted';gdMsg.textContent='Memulai upload…';
+  try{
+    const d=await api('/api/gdrive/upload',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name,source})});
+    pollJob(d.id,gdMsg,gdProg,j=>loadGdrive());
+  }catch(e){gdMsg.textContent=e.message;gdMsg.className='err'}
+}
+async function uploadGdriveFile(){
+  const f=gdFile.files[0];if(!f){alert('Pilih file dulu');return}
+  gdMsg.className='muted';gdMsg.textContent='Mengunggah file ke server…';
+  const fd=new FormData();fd.append('file',f);
+  try{
+    const d=await api('/api/gdrive/upload-file',{method:'POST',body:fd});
+    pollJob(d.id,gdMsg,gdProg,j=>loadGdrive());
+  }catch(e){gdMsg.textContent=e.message;gdMsg.className='err'}
+}
+
+boot();
+</script>
+</body>
+</html>

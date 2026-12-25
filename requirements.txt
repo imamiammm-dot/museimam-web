@@ -6,3 +6,4 @@ websocket-client>=1.8
 python-multipart>=0.0.9
 faster-whisper>=1.1.0
 numpy>=1.26
+PySocks>=1.7.1

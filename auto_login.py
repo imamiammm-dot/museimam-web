@@ -195,6 +195,28 @@ def _set_input_value_js(cdp: CDP, selector_js: str, value: str) -> bool:
     }})()"""))
 
 
+
+def _click_continue(cdp: CDP) -> str:
+    """Klik tombol Continue/Next via CDP mouse (klik JS kadang diabaikan React)."""
+    info = cdp.js("""(() => {
+        const btns = [...document.querySelectorAll('button')].filter(el => el.offsetParent !== null);
+        const btn = btns.find(el => /lanjut|continue|next|selesai|done|submit|confirm/i.test((el.innerText || '').trim()))
+            || btns[btns.length - 1];
+        if (!btn) return null;
+        btn.scrollIntoView({block: 'center'});
+        const r = btn.getBoundingClientRect();
+        return {x: r.left + r.width / 2, y: r.top + r.height / 2,
+                text: (btn.innerText || '').trim().slice(0, 40), disabled: !!btn.disabled,
+                selects: [...document.querySelectorAll('select')].map(s2 => s2.value).join('/')};
+    })()""")
+    if not info:
+        return "tombol tidak ditemukan"
+    if not info.get("disabled"):
+        for t in ("mousePressed", "mouseReleased"):
+            cdp.send("Input.dispatchMouseEvent", {"type": t, "x": info["x"], "y": info["y"],
+                                                  "button": "left", "clickCount": 1})
+    return f"tombol '{info.get('text')}' disabled={info.get('disabled')} selects={info.get('selects')}"
+
 def _check_captcha(cdp: CDP) -> str | None:
     """Deteksi apakah ada CAPTCHA / anti-bot challenge di halaman."""
     hit = cdp.js("""(() => {
@@ -326,10 +348,11 @@ def auto_login_muse(
         f"--remote-debugging-port={cdp_port}",
         f"--user-data-dir={tmp_profile}",
     ]
+    if os.environ.get("MUSE2API_IGNORE_CERT_ERRORS") == "1":
+        chrome_args.append("--ignore-certificate-errors")
     if proxy_cfg:
         relay = HTTPProxyRelay(proxy_cfg)
-        relay.start()
-        chrome_args.append(f"--proxy-server={relay.browser_proxy_server}")
+        chrome_args.append(f"--proxy-server={relay.url}")
     chrome_args.append("about:blank")
     proc = subprocess.Popen(
         chrome_args,
@@ -605,29 +628,37 @@ def auto_login_muse(
         notify("Menunggu cookie sesi muse.ai terbentuk...")
         cookies: dict[str, str] = {}
         expires: dict[str, int] = {}
-        cookie_deadline = time.time() + 60
-        did_birthday = False
+        cookie_deadline = time.time() + 150
+        did_birthday = 0
         did_name = False
+        _last_heading = ""
         while time.time() < cookie_deadline:
             cookies, expires = _get_muse_cookies(cdp)
+            _heading = (cdp.js("(document.body?.innerText || '').split('\\n').filter(Boolean).slice(0,2).join(' | ')") or "")[:120]
+            if _heading and _heading != _last_heading:
+                _last_heading = _heading
+                notify(f"Halaman: {_heading}")
             if "hatch_sess" in cookies:
                 break
             # Tangani layar onboarding akun baru (Tanggal lahir / Nama)
-            if not did_birthday:
+            if did_birthday < 10:
                 bday_res = cdp.js("""(() => {
                     const txt = (document.body?.innerText || '').toLowerCase();
                     if (!/tanggal lahir|birthday|date of birth|ulang tahun/.test(txt)) return '';
                     const selects = [...document.querySelectorAll('select')].filter(s => s.offsetParent !== null);
                     if (selects.length >= 3) {
-                        const pick = (sel, target) => {
-                            const opt = [...sel.options].find(o => o.value === target || (o.textContent||'').trim() === target);
-                            if (opt) sel.value = opt.value;
-                            else if (sel.options.length > 2) sel.selectedIndex = Math.min(15, sel.options.length - 1);
+                        const pick = (sel, targets) => {
+                            const opt = [...sel.options].find(o => targets.includes(o.value) || targets.includes((o.textContent||'').trim()));
+                            if (!opt) return;
+                            const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+                            if (setter) setter.call(sel, opt.value); else sel.value = opt.value;
+                            sel.dispatchEvent(new Event('input', { bubbles: true }));
                             sel.dispatchEvent(new Event('change', { bubbles: true }));
                         };
-                        pick(selects[0], '15');
-                        pick(selects[1], '5');
-                        pick(selects[2], '1996');
+                        // Urutan di muse.ai: Month, Day, Year
+                        pick(selects[0], ['5', 'May', 'Mei', '05']);
+                        pick(selects[1], ['15']);
+                        pick(selects[2], ['1996']);
                         return 'selects';
                     }
                     // Custom dropdowns / buttons (Hari / Bulan / Tahun)
@@ -643,16 +674,10 @@ def auto_login_muse(
                     return (c1 || c2 || c3) ? 'custom' : 'detected';
                 })()""")
                 if bday_res:
-                    did_birthday = True
+                    did_birthday += 1
                     notify("Mengisi tanggal lahir akun baru...")
                     time.sleep(0.8)
-                    cdp.js("""(() => {
-                        const btn = [...document.querySelectorAll('button')].find(el =>
-                            el.offsetParent !== null && !el.disabled &&
-                            /lanjut|continue|next|selesai|done|submit/i.test((el.innerText || '').trim())
-                        );
-                        if (btn) btn.click();
-                    })()""")
+                    notify("Klik lanjut: " + _click_continue(cdp))
                     time.sleep(2)
                     continue
             if not did_name:
@@ -676,13 +701,7 @@ def auto_login_muse(
                     did_name = True
                     notify("Mengisi nama profil akun baru...")
                     time.sleep(0.8)
-                    cdp.js("""(() => {
-                        const btn = [...document.querySelectorAll('button')].find(el =>
-                            el.offsetParent !== null && !el.disabled &&
-                            /lanjut|continue|next|selesai|done|submit/i.test((el.innerText || '').trim())
-                        );
-                        if (btn) btn.click();
-                    })()""")
+                    notify("Klik lanjut: " + _click_continue(cdp))
                     time.sleep(2)
                     continue
             time.sleep(1.5)

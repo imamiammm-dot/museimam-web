@@ -393,6 +393,8 @@ class MuseEngine:
                 f"--user-data-dir={self.cfg.profile_dir}",
                 "about:blank",
             ]
+            if os.environ.get("MUSE2API_IGNORE_CERT_ERRORS") == "1":
+                args.append("--ignore-certificate-errors")
             # 尝试复用已有健康 CDP
             if not self.proc:
                 try:

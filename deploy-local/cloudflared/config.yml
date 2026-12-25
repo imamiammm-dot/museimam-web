@@ -1,0 +1,8 @@
+tunnel: 9a5ea9a2-6a19-4001-b9d7-d124811d856f
+credentials-file: /home/hatch/workspace/repos/yusimmuse2api-bot/deploy-local/cloudflared/.cloudflared/9a5ea9a2-6a19-4001-b9d7-d124811d856f.json
+ingress:
+  - hostname: musebot1.xzm.web.id
+    service: http://127.0.0.1:18610
+  - hostname: museimam.xzm.web.id
+    service: http://127.0.0.1:18611
+  - service: http_status:404

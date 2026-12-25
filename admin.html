@@ -646,10 +646,12 @@
       <span class="pill" id="pAcc"><span class="led"></span>账号 <b>—</b></span>
       <span class="pill" id="pBr"><span class="led"></span>浏览器 <b>—</b></span>
       <span class="live" id="live"><span class="led"></span>自动刷新</span>
-      <span class="keybox" id="keyBox">
-        <span class="lbl" id="keyLbl">API Key</span>
-        <input id="key" type="password" placeholder="粘贴 API Key" autocomplete="off">
-        <button class="ghost mini" onclick="saveKey()">保存</button>
+      <span class="keybox" id="keyBox" style="display:none">
+        <span class="lbl" id="keyLbl">Login Admin</span>
+        <input id="loginUser" type="text" placeholder="Username" autocomplete="username" value="imam" style="width:90px">
+        <input id="key" type="password" placeholder="Sandi" autocomplete="current-password">
+        <button class="ghost mini" onclick="saveKey()">Login</button>
+        <button class="ghost mini" onclick="logoutAdmin()">Keluar</button>
       </span>
       <select id="langSel" class="langsel" data-no-i18n onchange="setLang(this.value)" title="Bahasa / Language / 语言">
         <option value="id">Bahasa Indonesia</option>
@@ -738,11 +740,10 @@
   <div class="banner" id="authBanner">
     <span class="ic">🔑</span>
     <div data-i18n="auth-banner">
-      <b>需要先填入 API Key，页面才能读到数据</b><br>
+      <b>Login dulu dengan username dan sandi admin agar halaman bisa memuat data</b><br>
       <span style="color:var(--muted)">
-        API Key 是这个服务自己的「访问密码」，用来防止别人白用你的 Muse 账号额度。
-        它<b style="color:var(--text)">不是</b> Muse 的账号密码，是部署时自动生成的一串随机字符。<br>
-        粘贴后自动验证，仅在本页生效。点击「保存」或按回车，下次打开时自动使用。
+        Isi username dan sandi admin di kanan atas lalu klik <b style="color:var(--text)">Login</b>.
+        API Key hanya untuk aplikasi/klien API, bukan untuk login panel ini.
       </span>
     </div>
   </div>
@@ -2853,8 +2854,9 @@ if (ACTIVE_MAP) {
 /* ================= 基础 ================= */
 const $ = id => document.getElementById(id);
 const KEY_STORE = 'muse2api_key';
-let KEY = localStorage.getItem(KEY_STORE) || new URLSearchParams(location.search).get('key') || '';
-$('key').value = KEY;
+let KEY = '';
+try { localStorage.removeItem(KEY_STORE); } catch (e) {}
+$('key').value = '';
 $('dBase').textContent = location.origin + '/v1';
 
 /* 登录状态：控制提示条和 Key 输入框高亮 */
@@ -2865,7 +2867,7 @@ function setAuth(ok){
   $('authBanner').classList.toggle('show', !ok);
   $('keyBox').classList.toggle('ok', ok);
   $('keyBox').classList.toggle('miss', !ok);
-  $('keyLbl').textContent = ok ? '✓ 已登录' : KEY ? 'API Key 无效' : 'API Key 必填';
+  $('keyLbl').textContent = ok ? '✓ Admin' : 'Login Admin';
 }
 
 let keyAttempt = 0;
@@ -2878,40 +2880,35 @@ $('key').addEventListener('keydown', event => {
 });
 
 async function saveKey(remember = true){
-  const candidate = $('key').value.trim();
-  const attempt = ++keyAttempt;
-  if (!candidate){
-    KEY = '';
-    localStorage.removeItem(KEY_STORE);
-    authOK = null;
-    setAuth(false);
-    toast('已清除 API Key', 'warn');
-    return;
+  const username = ($('loginUser').value || '').trim();
+  const password = $('key').value;
+  if (!username || !password){
+    return toast('Isi username dan sandi admin dulu', 'warn');
   }
-  // Validate before replacing a working key or writing to browser storage.
   try {
-    const r = await fetch('/admin/status', {headers:{Authorization:'Bearer ' + candidate}});
-    if (attempt !== keyAttempt) return;
-    if (r.status === 401){
-      $('key').value = KEY;
-      return toast('密钥无效，请检查粘贴的内容', 'bad');
-    }
-    if (!r.ok || typeof (await r.json()).browser_running !== 'boolean') throw new Error();
+    const r = await fetch('/admin/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({username, password}),
+    });
+    if (r.status === 401) return toast('Username atau sandi salah', 'bad');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
   } catch (e) {
-    if (attempt === keyAttempt) toast('无法验证密钥，请稍后重试', 'warn');
-    return;
+    return toast('Login gagal: ' + e.message, 'bad');
   }
-  if (attempt !== keyAttempt) return;
-  KEY = candidate;
+  KEY = '';
+  $('key').value = '';
   setAuth(true);
-  if (remember){
-    try {
-      localStorage.setItem(KEY_STORE, KEY);
-      toast('API Key 已保存到本机浏览器，下次打开自动带上', 'ok');
-    } catch (e) { toast('本页已登录，浏览器未能保存密钥', 'warn'); }
-  } else {
-    toast('已验证，仅本页有效。点击「保存」可记住密钥', 'ok');
-  }
+  toast('Login berhasil', 'ok');
+  refreshAll();
+}
+
+async function logoutAdmin(){
+  try { await fetch('/admin/logout', {method: 'POST'}); } catch (e) {}
+  KEY = '';
+  authOK = null;
+  setAuth(false);
+  toast('Sudah keluar', 'warn');
   refreshAll();
 }
 
@@ -2934,12 +2931,12 @@ async function api(path, opts){
   const txt = await r.text();
   let data; try { data = JSON.parse(txt); } catch(e){ data = null; }
   // Public update checks, proxy errors and responses for previous keys cannot prove login.
-  if (checksAuth && requestKey === KEY){
+  if (checksAuth){
     if (r.status === 401) setAuth(false);
     else if (r.ok && data) setAuth(true);
   }
   if (r.status === 401){
-    throw new Error('API Key 未填写或填写错误');
+    throw new Error('Belum login atau sesi habis, login lagi di kanan atas');
   }
   if (!r.ok) {
     let msg = '';
@@ -3120,9 +3117,7 @@ async function rotateKey(){
     const d = await api('/admin/apikey/rotate', {method:'POST'});
     realKey = d.api_key;
     ++keyAttempt;
-    KEY = d.api_key;
-    localStorage.setItem(KEY_STORE, KEY);
-    $('key').value = KEY;
+    KEY = '';
     keyShown = true; renderKey();
     $('cmdText').textContent = buildCmd($('inBase').value);
     toast('已生成新 Key 并立即生效，本页已自动更新', 'ok');

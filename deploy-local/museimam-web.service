@@ -1,0 +1,19 @@
+[Unit]
+Description=museimam web (pengganti bot Telegram muse2api)
+After=network-online.target muse2api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/hatch/workspace/repos/yusimmuse2api-bot
+EnvironmentFile=/home/hatch/workspace/repos/yusimmuse2api-bot/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=HOME=/home/hatch
+ExecStart=/home/hatch/workspace/repos/yusimmuse2api-bot/venv/bin/python -m uvicorn webapp:app --host 127.0.0.1 --port 18611
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+KillMode=control-group
+
+[Install]
+WantedBy=default.target
