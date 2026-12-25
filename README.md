@@ -1,6 +1,6 @@
-# MUSE2API + Bot Telegram (Bahasa Indonesia & Multibahasa)
+# MuseImam Web (MUSE2API + Web Studio AI)
 
-Platform otomasi & API yang membungkus **[muse.ai](https://muse.ai/)** menjadi layanan **RESTful API kompatibel OpenAI**, dilengkapi **Panel Admin Web**, **Bot Telegram interaktif**, **Auto-Login OTP TempMail**, **Storyboard Serial**, **Studio Narasi**, **Google Drive Auto-Upload**, **VPN OpenVPN**, dan **Sistem Billing & Isolasi Sesi per User ID**.
+Platform otomasi & API yang membungkus **[muse.ai](https://muse.ai/)** menjadi layanan **RESTful API kompatibel OpenAI**, dilengkapi **Panel Admin Web**, **Web Studio AI dengan billing voucher**, **Auto-Login OTP TempMail**, **Storyboard Serial**, **Studio Narasi**, **Google Drive Auto-Upload**, **VPN OpenVPN**, dan **Sistem Billing & Isolasi Sesi per User ID**.
 
 > **Bahasa Utama: Bahasa Indonesia**, sekaligus tetap mendukung deteksi otomatis & antarmuka **English**, **中文 (Mandarin)**, dan bahasa lainnya (baik pada Panel Admin, Ekstensi Browser, transkrip audio Whisper, penyusunan Storyboard/Narasi, maupun deteksi pesan error Muse AI).
 
@@ -57,7 +57,7 @@ systemctl --user start muse2api.service muse2api-bot.service
 
 ## Halaman Web Pengganti Bot Telegram (`webapp.py`)
 
-Selain bot Telegram, fitur user kini tersedia sebagai halaman web
+Fitur user tersedia sebagai halaman web (bot Telegram sudah dihapus)
 (`webapp.py` + `web_ui.html`, Bahasa Indonesia, ramah HP):
 
 - **Jalankan**: `venv/bin/python -m uvicorn webapp:app --host 127.0.0.1 --port 18611`
