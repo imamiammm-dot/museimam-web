@@ -29,7 +29,8 @@ import time
 
 import requests
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
+                               StreamingResponse)
 from pydantic import BaseModel
 
 from config import CFG
@@ -1089,7 +1090,8 @@ def cancel_task(task_id: str, sess: dict = Depends(require_approved)):
 
 
 @app.get("/media/{name}")
-def media_proxy(name: str, sess: dict = Depends(require_approved)):
+def media_proxy(name: str, request: Request,
+                sess: dict = Depends(require_approved)):
     if "/" in name or "\\" in name or ".." in name:
         raise HTTPException(400, "Nama file tidak valid")
     if not sess.get("admin"):
@@ -1105,19 +1107,42 @@ def media_proxy(name: str, sess: dict = Depends(require_approved)):
             _files.append(f"serial_{_sb['id']}.mp4")
             if name in _files and not _owns(sess, _sb):
                 raise HTTPException(404, "Media tidak ditemukan")
+    # File lokal disajikan langsung: FileResponse mendukung HTTP Range
+    # (206) + Content-Length, wajib agar Safari iOS mau memutar video.
+    import mimetypes
+    local_path = os.path.join(CFG.media_dir, name)
+    if os.path.isfile(local_path):
+        media_type = (mimetypes.guess_type(name)[0]
+                      or "application/octet-stream")
+        return FileResponse(
+            local_path, media_type=media_type,
+            headers={"Content-Disposition": f'inline; filename="{name}"',
+                     "Cache-Control": "private, max-age=3600"})
+    # Fallback proxy: teruskan Range agar Safari tetap bisa seek/preview.
+    headers = api_headers()
+    if request.headers.get("range"):
+        headers["Range"] = request.headers["range"]
     try:
         upstream = requests.get(f"{API_BASE}/v1/media/{name}",
-                                headers=api_headers(), stream=True, timeout=60,
+                                headers=headers, stream=True, timeout=60,
                                 proxies={"http": None, "https": None})
     except requests.RequestException as exc:
         raise HTTPException(502, f"Media tidak terjangkau: {exc}") from exc
-    if upstream.status_code != 200:
+    if upstream.status_code not in (200, 206):
         raise HTTPException(upstream.status_code, "Media tidak ditemukan")
+    resp_headers = {"Content-Disposition": f'inline; filename="{name}"',
+                    "Cache-Control": "private, max-age=3600",
+                    "Accept-Ranges": upstream.headers.get(
+                        "accept-ranges", "bytes")}
+    for _h in ("content-range", "content-length"):
+        if upstream.headers.get(_h):
+            resp_headers[_h.title()] = upstream.headers[_h]
     return StreamingResponse(
         upstream.iter_content(chunk_size=65536),
-        media_type=upstream.headers.get("content-type", "application/octet-stream"),
-        headers={"Content-Disposition": f'inline; filename="{name}"',
-                 "Cache-Control": "private, max-age=3600"})
+        status_code=upstream.status_code,
+        media_type=upstream.headers.get("content-type",
+                                        "application/octet-stream"),
+        headers=resp_headers)
 
 
 # --------------------------------------------------------------------------

@@ -553,7 +553,7 @@ async function pollTask(kind,taskId,msgEl,progEl,resultEl){
       if(d.status==='completed'){
         clearInterval(pollTimer);currentTask=null;progEl.value=100;msgEl.textContent='Selesai! Hasil tersimpan di menu Riwayat Hasil.';
         if(kind==='image')resultEl.innerHTML=(d.urls||[]).map(u=>`<img class="result" src="${esc(u)}"><p><a href="${esc(u)}" download>Unduh gambar</a></p>`).join('');
-        else if(d.url)resultEl.innerHTML=`<video class="result" controls src="${esc(d.url)}"></video><p><a href="${esc(d.url)}" download>Unduh video</a></p>`;
+        else if(d.url)resultEl.innerHTML=`<video class="result" controls playsinline preload="metadata" src="${esc(d.url)}"></video><p><a href="${esc(d.url)}" download>Unduh video</a></p>`;
       }else if(['failed','cancelled','error'].includes(d.status)){
         clearInterval(pollTimer);currentTask=null;
         msgEl.textContent=d.status==='cancelled'?'Proses dihentikan.':('Gagal: '+(d.error||d.status));
@@ -572,7 +572,7 @@ async function loadResultHistory(){
     historyBox.innerHTML=d.items.map(it=>{
       const when=it.created_at?new Date(it.created_at*1000).toLocaleString('id-ID'):'';
       const media=(it.urls||[]).map(u=>it.kind==='video'
-        ?`<video class="result" controls src="${esc(u)}"></video><p><a href="${esc(u)}" download>⬇ Unduh video</a></p>`
+        ?`<video class="result" controls playsinline preload="metadata" src="${esc(u)}"></video><p><a href="${esc(u)}" download>⬇ Unduh video</a></p>`
         :`<img class="result" src="${esc(u)}"><p><a href="${esc(u)}" download>⬇ Unduh gambar</a></p>`).join('');
       const statusTxt=it.status==='completed'?'✅ Selesai':(['failed','cancelled','error'].includes(it.status)?'❌ '+esc(it.status):'⏳ '+esc(it.status||'proses'));
       return `<div class="card" style="margin:12px 0">
@@ -777,7 +777,7 @@ async function deleteStoryboard(id){
 function renderSbDetail(sb){
   sbCurrent=sb;
   const eps=sb.episodes.map(e=>`<tr><td>${e.num}</td><td><b>${esc(e.title)}</b><br><span class="muted">${esc(e.prompt)}</span>
-    ${e.url?`<br><video class="result" controls src="${esc(e.url)}"></video><br><a href="${esc(e.url)}" download>Unduh Ep ${e.num}</a>`:''}</td>
+    ${e.url?`<br><video class="result" controls playsinline preload="metadata" src="${esc(e.url)}"></video><br><a href="${esc(e.url)}" download>Unduh Ep ${e.num}</a>`:''}</td>
     <td>${esc(e.status)}</td>
     <td><button onclick="renderSbEp(${e.num})">Render</button>
     <button onclick="editSbEp(${e.num})">Edit</button></td></tr>`).join('');
@@ -814,7 +814,7 @@ function renderSbDetail(sb){
     <p><button onclick="auditSb()">Audit QC</button>
     <button class="primary" onclick="mergeSb(false)">Gabung Jadi 1 Video</button>
     <button onclick="mergeSb(true)">Gabung Paksa</button></p>
-    ${sb.merged_url?`<video class="result" controls src="${esc(sb.merged_url)}"></video><p><a href="${esc(sb.merged_url)}" download>Unduh Video Gabungan</a></p>`:''}
+    ${sb.merged_url?`<video class="result" controls playsinline preload="metadata" src="${esc(sb.merged_url)}"></video><p><a href="${esc(sb.merged_url)}" download>Unduh Video Gabungan</a></p>`:''}
     <progress id="sbProg" class="hidden" max="100" value="5"></progress>
     <p id="sbMsg" class="muted"></p><div id="sbAuditBox"></div>
   </div>`;
@@ -915,7 +915,7 @@ function renderNarDetail(p){
     <td>${s.kind==='narration'?'🎙':'🎭'} <b>${esc(s.title)}</b> (${Math.round(s.duration||0)}d)
     ${s.transcript?`<br><span class="muted">“${esc(s.transcript)}”</span>`:''}
     <br><span class="muted">${esc(s.prompt)}</span>
-    ${s.url?`<br><video class="result" controls src="${esc(s.url)}"></video><br><a href="${esc(s.url)}" download>Unduh Segmen ${s.num}</a>`:''}</td>
+    ${s.url?`<br><video class="result" controls playsinline preload="metadata" src="${esc(s.url)}"></video><br><a href="${esc(s.url)}" download>Unduh Segmen ${s.num}</a>`:''}</td>
     <td>${esc(s.status)}</td>
     <td><button onclick="renderNarSeg(${s.num})">Render</button>
     <button onclick="editNarSeg(${s.num})">Edit</button>
@@ -954,7 +954,7 @@ function renderNarDetail(p){
     <p><button onclick="auditNar()">Audit QC</button>
     <button class="primary" onclick="mergeNar(false)">Gabung Jadi Film Utuh</button>
     <button onclick="mergeNar(true)">Gabung Paksa</button></p>
-    ${p.merged_url?`<video class="result" controls src="${esc(p.merged_url)}"></video><p><a href="${esc(p.merged_url)}" download>Unduh Video Gabungan</a></p>`:''}
+    ${p.merged_url?`<video class="result" controls playsinline preload="metadata" src="${esc(p.merged_url)}"></video><p><a href="${esc(p.merged_url)}" download>Unduh Video Gabungan</a></p>`:''}
     <progress id="narProg" class="hidden" max="100" value="5"></progress>
     <p id="narMsg" class="muted"></p><div id="narAuditBox"></div>
   </div>`;
