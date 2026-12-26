@@ -1762,7 +1762,7 @@ _JOBS_LOCK = threading.Lock()
 def _public_job(job: dict) -> dict:
     return {k: job.get(k) for k in
             ("id", "kind", "title", "status", "message", "progress",
-             "result", "error", "created_at", "updated_at")}
+             "result", "error", "created_at", "updated_at", "context")}
 
 
 def _job_update(job: dict, message: str | None = None,
@@ -1774,13 +1774,15 @@ def _job_update(job: dict, message: str | None = None,
     job["updated_at"] = int(time.time())
 
 
-def start_job(kind: str, title: str, fn, owner: str | None = None) -> dict:
+def start_job(kind: str, title: str, fn, owner: str | None = None,
+              context: dict | None = None) -> dict:
     job = {
         "id": "job_" + _uuid.uuid4().hex[:12],
         "kind": kind, "title": title, "status": "running",
         "message": "Memulai…", "progress": 2, "result": None, "error": None,
         "created_at": int(time.time()), "updated_at": int(time.time()),
         "cancel_event": threading.Event(), "owner": owner,
+        "context": dict(context or {}),
     }
     with _JOBS_LOCK:
         # Jaga memori: buang job lama yang sudah selesai
@@ -1799,6 +1801,12 @@ def start_job(kind: str, title: str, fn, owner: str | None = None) -> dict:
                 job["status"] = "completed"
                 job["progress"] = 100
                 job["result"] = result
+                if isinstance(result, dict):
+                    for _key in ("storyboard", "project"):
+                        _proj = result.get(_key)
+                        if isinstance(_proj, dict) and _proj.get("id"):
+                            job["context"]["project_id"] = _proj["id"]
+                            job["context"]["project_title"] = _proj.get("title")
                 if not job.get("message") or job["message"] == "Memulai…":
                     job["message"] = "Selesai."
         except _JobCancelled:
@@ -1825,6 +1833,79 @@ class _JobCancelled(Exception):
 def _check_cancel(job: dict) -> None:
     if job["cancel_event"].is_set():
         raise _JobCancelled()
+
+
+
+@app.get("/api/jobs/active")
+def jobs_active(sess: dict = Depends(require_approved)):
+    """Pekerjaan milik sesi ini yang sedang berjalan / baru selesai.
+
+    Dipakai UI setelah refresh halaman untuk memulihkan tampilan proses
+    (generate gambar/video, render storyboard/narasi, analisa TXT, OTP,
+    dsb.) tanpa menampilkan pekerjaan milik pengguna lain. Admin pun
+    hanya melihat pekerjaannya sendiri di sini.
+    """
+    me = sess.get("u")
+    now = int(time.time())
+    recent = now - 600  # baru selesai <=10 menit ikut dilaporkan
+    _refresh_pending_history(sess)
+    with _JOBS_LOCK:
+        jobs = [_public_job(j) for j in _JOBS.values()
+                if j.get("owner") == me and (
+                    j.get("status") == "running"
+                    or (j.get("updated_at") or 0) >= recent)]
+    jobs.sort(key=lambda j: j.get("created_at") or 0, reverse=True)
+    with _LOCK:
+        history = [dict(i) for i in load_history() if i.get("owner") == me]
+    tasks = []
+    for i in history:
+        status = i.get("status")
+        active = status not in ("completed", "failed", "cancelled", "error")
+        finished_at = i.get("completed_at") or i.get("created_at") or 0
+        if active or finished_at >= recent:
+            tasks.append({
+                "id": i.get("id"), "task_id": i.get("task_id"),
+                "kind": i.get("kind"), "title": (i.get("prompt") or "")[:120],
+                "status": status, "urls": i.get("urls") or [],
+                "error": i.get("error"), "created_at": i.get("created_at"),
+                "completed_at": i.get("completed_at"),
+                "context": {"page": "video" if i.get("kind") == "video"
+                            else "image"},
+            })
+    tasks.sort(key=lambda t: t.get("created_at") or 0, reverse=True)
+    projects = []
+    try:
+        import storyboard as _sb
+        for sb in _sb.list_storyboards():
+            eps = sb.get("episodes") or []
+            if sb.get("owner") == me and any(
+                    e.get("status") == "rendering" for e in eps):
+                projects.append({
+                    "kind": "storyboard", "id": sb.get("id"),
+                    "title": sb.get("title"), "status": "rendering",
+                    "done": sum(1 for e in eps if e.get("status") == "done"),
+                    "total": len(eps),
+                    "context": {"page": "storyboard",
+                                "project_id": sb.get("id")}})
+    except Exception:
+        pass
+    try:
+        import narration_studio as _nar
+        for proj in _nar.list_projects():
+            segs = proj.get("segments") or []
+            if proj.get("owner") == me and any(
+                    x.get("status") == "rendering" for x in segs):
+                projects.append({
+                    "kind": "narration", "id": proj.get("id"),
+                    "title": proj.get("title"), "status": "rendering",
+                    "done": sum(1 for x in segs if x.get("status") == "done"),
+                    "total": len(segs),
+                    "context": {"page": "narration",
+                                "project_id": proj.get("id")}})
+    except Exception:
+        pass
+    return {"jobs": jobs, "tasks": tasks[:20], "projects": projects,
+            "server_time": now}
 
 
 @app.get("/api/jobs/{job_id}")
@@ -1978,7 +2059,7 @@ def otp_login(req: OtpLoginIn, sess: dict = Depends(require_admin)):
         return {"results": results, "ok_count": ok, "total": len(emails)}
 
     return start_job("otp_login", f"Login OTP {len(emails)} email", work,
-                     owner=sess.get("u"))
+                     owner=sess.get("u"), context={"page": "otp"})
 
 
 # --- Storyboard / Serial ---------------------------------------------------
@@ -2092,7 +2173,8 @@ def storyboard_create(req: StoryboardCreateIn,
             return {"storyboard": _public_storyboard(sb)}
 
         return start_job("storyboard_ai", "Buat Storyboard dengan AI", work,
-                         owner=sess.get("u"))
+                         owner=sess.get("u"),
+                         context={"page": "storyboard"})
     try:
         sb = storyboard.create_manual_storyboard(
             title=req.title, episodes_text=req.episodes_text,
@@ -2160,7 +2242,7 @@ async def storyboard_upload_txt(
         return {"storyboard": _public_storyboard(sb)}
 
     return start_job("storyboard_txt", "Analisa Storyboard dari File TXT", work,
-                     owner=sess.get("u"))
+                     owner=sess.get("u"), context={"page": "storyboard"})
 
 
 @app.get("/api/storyboard/{sb_id}")
@@ -2267,7 +2349,8 @@ def storyboard_episode_add(sb_id: str, req: EpisodeAddIn,
         return {"storyboard": _public_storyboard(sb2)}
 
     return start_job("storyboard_add_ep", "Tambah Episode (AI)", work,
-                         owner=sess.get("u"))
+                         owner=sess.get("u"),
+                         context={"page": "storyboard", "project_id": sb_id})
 
 
 @app.post("/api/storyboard/{sb_id}/ref")
@@ -2359,7 +2442,9 @@ def storyboard_render(sb_id: str, ep_num: int = 0,
 
     return start_job("storyboard_render",
                      f"Render Storyboard {sb.get('title') or sb_id}", work,
-                     owner=sess.get("u"))
+                     owner=sess.get("u"),
+                     context={"page": "storyboard", "project_id": sb_id,
+                              "project_title": sb.get("title")})
 
 
 @app.post("/api/storyboard/{sb_id}/merge")
@@ -2397,7 +2482,9 @@ def storyboard_merge(sb_id: str, force: bool = False,
                 "audit": _public_audit(audit)}
 
     return start_job("storyboard_merge", f"Gabung Storyboard {sb.get('title')}",
-                     work, owner=sess.get("u"))
+                     work, owner=sess.get("u"),
+                     context={"page": "storyboard", "project_id": sb_id,
+                              "project_title": sb.get("title")})
 
 
 @app.post("/api/storyboard/{sb_id}/audit")
@@ -2417,7 +2504,8 @@ def storyboard_audit(sb_id: str, sess: dict = Depends(require_approved)):
         return {"audit": _public_audit(audit)}
 
     return start_job("storyboard_audit", "Audit QC Storyboard", work,
-                     owner=sess.get("u"))
+                     owner=sess.get("u"),
+                     context={"page": "storyboard", "project_id": sb_id})
 
 
 def _public_audit(audit: dict) -> dict:
@@ -2533,7 +2621,7 @@ async def narration_create(theme: str = Form(""),
         return {"project": _public_narration(proj)}
 
     return start_job("narration_create", "Proyek Studio Narasi Baru", work,
-                     owner=sess.get("u"))
+                     owner=sess.get("u"), context={"page": "narration"})
 
 
 @app.get("/api/narration/{proj_id}")
@@ -2742,7 +2830,9 @@ def narration_render(proj_id: str, seg_num: int = 0,
 
     return start_job("narration_render",
                      f"Render Narasi {proj.get('title') or proj_id}", work,
-                     owner=sess.get("u"))
+                     owner=sess.get("u"),
+                     context={"page": "narration", "project_id": proj_id,
+                              "project_title": proj.get("title")})
 
 
 @app.post("/api/narration/{proj_id}/merge")
@@ -2777,7 +2867,9 @@ def narration_merge(proj_id: str, force: bool = False,
                 "audit": _public_audit(audit)}
 
     return start_job("narration_merge", f"Gabung Narasi {proj.get('title')}",
-                     work, owner=sess.get("u"))
+                     work, owner=sess.get("u"),
+                     context={"page": "narration", "project_id": proj_id,
+                              "project_title": proj.get("title")})
 
 
 @app.post("/api/narration/{proj_id}/audit")
@@ -2797,7 +2889,8 @@ def narration_audit(proj_id: str, sess: dict = Depends(require_approved)):
         return {"audit": _public_audit(audit)}
 
     return start_job("narration_audit", "Audit QC Narasi", work,
-                     owner=sess.get("u"))
+                     owner=sess.get("u"),
+                     context={"page": "narration", "project_id": proj_id})
 
 
 @app.get("/api/narration/{proj_id}/thumb")
@@ -3386,7 +3479,8 @@ def _gdrive_upload_job(local_path: str, display_name: str):
 def gdrive_upload(req: GdriveUploadIn, sess: dict = Depends(require_admin)):
     path = _resolve_local_mp4(req.name, req.source)
     return start_job("gdrive_upload", f"Upload Drive {os.path.basename(path)}",
-                     _gdrive_upload_job(path, os.path.basename(path)))
+                     _gdrive_upload_job(path, os.path.basename(path)),
+                     owner=sess.get("u"), context={"page": "gdrive"})
 
 
 @app.post("/api/gdrive/upload-file")
@@ -3414,7 +3508,8 @@ async def gdrive_upload_file(file: UploadFile = File(...),
         raise HTTPException(400, "File kosong")
     os.chmod(tmp_path, 0o600)
     return start_job("gdrive_upload", f"Upload Drive {safe}",
-                     _gdrive_upload_job(tmp_path, safe))
+                     _gdrive_upload_job(tmp_path, safe),
+                     owner=sess.get("u"), context={"page": "gdrive"})
 
 
 @app.get("/healthz")

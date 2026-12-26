@@ -225,6 +225,8 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
     <p class="muted">Akun kamu sudah terdaftar tapi belum diaktifkan. Setelah admin menyetujui (Billing &amp; Akses), muat ulang halaman ini untuk mulai memakai chat, gambar, dan video.</p>
   </div>
 
+  <div id="activeJobsBox" class="card hidden" style="border-color:var(--lime,#a3e635)"></div>
+
   <section data-page="chat">
     <div class="card chatCard">
       <div class="chatHead"><div class="logoMark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9L12 2z"/><circle cx="19" cy="19" r="2.2" fill="#fff" stroke="none"/></svg></div><div><h2>Chat AI</h2><span class="muted" style="font-size:12.5px">Tanya apa saja, dibantu AI</span></div>
@@ -545,6 +547,190 @@ async function api(path,opts={}){
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function posterFor(u){if(!u)return '';const s=String(u);let m=s.match(/^\/media\/([^/?#]+\.(?:mp4|webm|mov|mkv|m4v))(?:[?#].*)?$/i);if(m)return '/thumb/'+m[1];m=s.match(/^(\/api\/(?:storyboard|narration)\/[^/]+(?:\/segments\/\d+)?)\/download(?:[?#].*)?$/);if(m)return m[1]+'/thumb';return '';}
+
+/* ===== Konteks UI persisten: refresh halaman tidak menghilangkan proses =====
+   Menu aktif, mode Buat Video, proyek terpilih, draft prompt, dan
+   task/job yang sedang dipantau disimpan di localStorage per pemilik.
+   Setelah refresh, boot() kembali ke konteks itu dan melanjutkan polling;
+   daftar proses aktif juga diambil dari server (/api/jobs/active) sehingga
+   proses dari tab lain / yang selesai saat halaman tertutup tetap tampil. */
+const UI_STATE_KEY='museimamUiStateV1';
+let uiState={};
+try{uiState=JSON.parse(localStorage.getItem(UI_STATE_KEY)||'{}')||{}}catch(e){uiState={}}
+let lastActive={jobs:[],tasks:[],projects:[]}, activeTimer=null;
+function ownerKey(){
+  if(!me)return '';
+  return me.admin?('admin:'+me.username):(me.voucher?('voucher:'+me.voucher):('user:'+me.username));
+}
+function saveUi(patch){
+  if(!me||!me.logged_in)return;
+  if(uiState.owner!==ownerKey())uiState={owner:ownerKey()};
+  Object.assign(uiState,patch,{owner:ownerKey(),ts:Date.now()});
+  try{localStorage.setItem(UI_STATE_KEY,JSON.stringify(uiState))}catch(e){}
+}
+function savedUi(){
+  return (me&&uiState.owner===ownerKey())?uiState:{};
+}
+function clearWatch(id){
+  const w=savedUi().watch;
+  if(w&&(!id||w.id===id))saveUi({watch:null});
+}
+function activeLabel(item){
+  return item.title||item.kind||'Proses';
+}
+function renderActiveBanner(){
+  const running=[
+    ...(lastActive.jobs||[]).filter(j=>j.status==='running').map(j=>({type:'job',id:j.id,label:activeLabel(j),status:j.message||'berjalan',progress:j.progress})),
+    ...(lastActive.tasks||[]).filter(t=>!['completed','failed','cancelled','error'].includes(t.status)).map(t=>({type:'task',id:t.task_id,label:(t.kind==='video'?'Buat Video: ':'Buat Gambar: ')+(t.title||''),status:t.status,progress:null})),
+    ...(lastActive.projects||[]).map(p=>({type:'project',id:p.id,label:'Render '+(p.title||p.kind),status:p.done+'/'+p.total+' selesai',progress:p.total?Math.round(p.done*100/p.total):null})),
+  ];
+  if(!running.length){activeJobsBox.classList.add('hidden');activeJobsBox.innerHTML='';return}
+  activeJobsBox.innerHTML='<b>⏳ Proses sedang berjalan di server</b>'
+    +'<p class="muted" style="margin:4px 0 8px">Halaman boleh di-refresh atau ditinggal, proses tidak hilang. Klik Lihat untuk memantau lagi sampai selesai.</p>'
+    +running.map(r=>'<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)">'
+      +'<div><b>'+esc(r.label)+'</b><br><span class="muted">'+esc(r.status)+(r.progress!=null?' ('+r.progress+'%)':'')+'</span></div>'
+      +'<button onclick="goActiveWork(\''+r.type+'\',\''+esc(r.id)+'\')">Lihat Proses</button></div>').join('');
+  activeJobsBox.classList.remove('hidden');
+}
+async function refreshActiveJobs(){
+  if(!me||!me.logged_in)return lastActive;
+  try{lastActive=await api('/api/jobs/active');renderActiveBanner()}catch(e){}
+  return lastActive;
+}
+function startActivePolling(){
+  refreshActiveJobs();
+  if(activeTimer)clearInterval(activeTimer);
+  activeTimer=setInterval(refreshActiveJobs,15000);
+}
+async function goActiveWork(type,id){
+  const data=await refreshActiveJobs();
+  if(type==='task'){
+    const t=(data.tasks||[]).find(x=>x.task_id===id);if(!t)return;
+    showPage(t.kind==='video'?'video':'image');
+    if(t.kind==='video'){vidMode.value='biasa';vidModeChange();if(t.title)vidPrompt.value=t.title;
+      pollTask('video',t.task_id,vidMsg,vidProg,vidResult)}
+    else{if(t.title)imgPrompt.value=t.title;pollTask('image',t.task_id,imgMsg,imgProg,imgResult)}
+    return;
+  }
+  if(type==='project'){
+    const p=(data.projects||[]).find(x=>x.id===id);if(!p)return;
+    if(p.kind==='narration'){showPage('narration');openNarration(p.id)}
+    else{showPage('storyboard');openStoryboard(p.id)}
+    return;
+  }
+  const j=(data.jobs||[]).find(x=>x.id===id);
+  if(j)resumeJob(j,savedUi().watch&&savedUi().watch.id===id?savedUi().watch:null);
+}
+async function resumeJob(job,watch){
+  const ctx=(watch&&watch.context)||job.context||{};
+  const pid=ctx.project_id||(job.result&&((job.result.storyboard||{}).id||(job.result.project||{}).id));
+  const note='Proses dilanjutkan setelah refresh: '+(job.title||job.kind);
+  if(['storyboard_txt','storyboard_ai'].includes(job.kind)){
+    if(ctx.page==='video'){
+      showPage('video');vidMode.value='storyboard';vidModeChange();
+      vidSbMsg.textContent=note;vidSbMsg.className='muted';
+      pollJob(job.id,vidSbMsg,vidSbProg,j=>{loadVidSbList();
+        if(j.result&&j.result.storyboard)renderVidSbDetail(j.result.storyboard)});
+    }else{
+      showPage('storyboard');sbCreateMsg.textContent=note;sbCreateMsg.className='muted';
+      pollJob(job.id,sbCreateMsg,sbCreateProg,j=>{loadStoryboards();
+        if(j.result&&j.result.storyboard)renderSbDetail(j.result.storyboard)});
+    }
+    return;
+  }
+  if(job.kind&&job.kind.startsWith('storyboard_')){
+    if(ctx.page==='video'){
+      showPage('video');vidMode.value='storyboard';vidModeChange();
+      await loadVidSbList();
+      if(pid){vidSbSelect.value=pid;await openVidSb()}
+      if(job.kind==='storyboard_render')sbRenderJobId=job.id;
+      vidSbMsg.textContent=note;vidSbMsg.className='muted';
+      pollJob(job.id,vidSbMsg,vidSbProg,j=>{sbRenderJobId=null;loadVidSbList();
+        if(pid)api('/api/storyboard/'+pid).then(x=>renderVidSbDetail(x.storyboard)).catch(()=>{})});
+    }else{
+      showPage('storyboard');
+      if(pid)await openStoryboard(pid);
+      if(job.kind==='storyboard_render')sbRenderJobId=job.id;
+      const msg=document.getElementById('sbMsg')||sbCreateMsg;
+      const prog=document.getElementById('sbProg')||sbCreateProg;
+      msg.textContent=note;msg.className='muted';
+      pollJob(job.id,msg,prog,j=>{sbRenderJobId=null;loadStoryboards();
+        if(j.result&&j.result.storyboard)renderSbDetail(j.result.storyboard);
+        else if(pid)openStoryboard(pid)});
+    }
+    return;
+  }
+  if(job.kind==='narration_create'){
+    showPage('narration');narCreateMsg.textContent=note;narCreateMsg.className='muted';
+    pollJob(job.id,narCreateMsg,narCreateProg,j=>{loadNarrations();
+      if(j.result&&j.result.project)renderNarDetail(j.result.project)});
+    return;
+  }
+  if(job.kind&&job.kind.startsWith('narration_')){
+    showPage('narration');
+    if(pid)await openNarration(pid);
+    if(job.kind==='narration_render')narRenderJobId=job.id;
+    const msg=document.getElementById('narMsg')||narCreateMsg;
+    const prog=document.getElementById('narProg')||narCreateProg;
+    msg.textContent=note;msg.className='muted';
+    pollJob(job.id,msg,prog,j=>{narRenderJobId=null;loadNarrations();
+      if(pid)openNarration(pid)});
+    return;
+  }
+  if(job.kind==='otp_login'){
+    showPage('otp');otpMsg.textContent=note;otpMsg.className='muted';
+    pollJob(job.id,otpMsg,otpProg,j=>{
+      if(j.result&&j.result.results){
+        otpResult.innerHTML='<table><tr><th>Email</th><th>Hasil</th></tr>'+
+          j.result.results.map(r=>'<tr><td>'+esc(r.email)+'</td><td>'+(r.ok?'✅ Berhasil (cookie: '+esc(r.cookie_count)+')':'❌ '+esc(r.error||'Gagal'))+'</td></tr>').join('')+'</table>';
+      }});
+    return;
+  }
+  if(job.kind==='gdrive_upload'){
+    showPage('gdrive');gdMsg.textContent=note;gdMsg.className='muted';
+    pollJob(job.id,gdMsg,gdProg,j=>loadGdrive());
+    return;
+  }
+  /* jenis lain: cukup banner proses aktif */
+  renderActiveBanner();
+}
+async function restoreContext(){
+  const st=savedUi();
+  if(st.imgPrompt)imgPrompt.value=st.imgPrompt;
+  if(st.vidPrompt)vidPrompt.value=st.vidPrompt;
+  if(st.sbMode&&document.getElementById('sbMode')){sbMode.value=st.sbMode;sbModeChange()}
+  const ADMIN_MENU=['otp','email','accounts','status','vpn','proxy','gdrive'];
+  let page=st.page||'chat';
+  if(!MENU.some(m=>m[0]===page)||(!me.admin&&ADMIN_MENU.includes(page)))page='chat';
+  if(page==='video'&&st.vidMode){vidMode.value=st.vidMode;
+    vidSbBox.classList.toggle('hidden',st.vidMode!=='storyboard');
+    vidNormalBox.classList.toggle('hidden',st.vidMode==='storyboard')}
+  showPage(page);
+  const data=await refreshActiveJobs();
+  const watch=st.watch;
+  /* 1) task generate yang sedang dipantau (jalan / baru selesai) */
+  if(watch&&watch.type==='task'){
+    const t=(data.tasks||[]).find(x=>x.task_id===watch.id);
+    if(t){await goActiveWork('task',t.task_id);return}
+    clearWatch(watch.id);
+  }
+  /* 2) job background yang sedang dipantau (jalan / baru selesai) */
+  if(watch&&watch.type==='job'){
+    const j=(data.jobs||[]).find(x=>x.id===watch.id);
+    if(j){await resumeJob(j,watch);return}
+    clearWatch(watch.id);
+  }
+  /* 3) proyek terakhir dibuka (render episode/segmen lanjut terpantau) */
+  if(page==='video'&&st.vidMode==='storyboard'&&st.vidSbId){
+    await loadVidSbList();vidSbSelect.value=st.vidSbId;
+    if(vidSbSelect.value===st.vidSbId)await openVidSb();
+  }else if(page==='storyboard'&&st.sbId){
+    await openStoryboard(st.sbId).catch(()=>{});
+  }else if(page==='narration'&&st.narId){
+    await openNarration(st.narId).catch(()=>{});
+  }
+}
+
 async function redeemCode(){
   const code=codeInput.value.trim();
   if(!code){authMsg.textContent='Masukkan kode akses dulu.';authMsg.className='err';return}
@@ -556,7 +742,7 @@ async function redeemCode(){
   }catch(e){authMsg.textContent=e.message;authMsg.className='err'}
   authBtn.disabled=false;
 }
-async function logout(){await api('/api/logout',{method:'POST'});location.reload()}
+async function logout(){try{localStorage.removeItem(UI_STATE_KEY)}catch(e){}await api('/api/logout',{method:'POST'});location.reload()}
 function fmtRemaining(s){
   if(s==null)return'permanen';
   const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
@@ -574,7 +760,7 @@ async function boot(){
   const ADMIN_MENU=['otp','email','accounts','status','vpn','proxy','gdrive'];
   menu.innerHTML=MENU.filter(([id])=>me.admin||!ADMIN_MENU.includes(id)).map(([id,label,icon])=>
     `<button data-menu="${esc(id)}" onclick="showPage('${esc(id)}')"><span class="ic">${icon||'•'}</span>${esc(label)}</button>`).join('');
-  showPage('chat'); loadHistory(); startNotificationPolling();
+  loadHistory(); startNotificationPolling(); startActivePolling(); restoreContext();
 }
 /* ===== Popup laporan server restart ===== */
 let notifTimer=null, notifShownIds=new Set(), notifCurrent=[];
@@ -634,7 +820,7 @@ async function restartModalGo(){
 }
 let currentPage='chat';
 function showPage(id){
-  let page=id;currentPage=page;
+  let page=id;currentPage=page;saveUi({page});
   if(page!=='storyboard')stopSbPoll();
   if(page!=='narration')stopNarPoll();
   if(page!=='video')stopVidSbPoll();
@@ -690,6 +876,7 @@ chatInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.prev
 async function resetChat(){try{await api('/api/chat/reset',{method:'POST'});const _e=document.getElementById('chatEmpty');chatLog.innerHTML='';if(_e)chatLog.appendChild(_e);syncChatEmpty();chatMsg.textContent='Riwayat chat sudah direset.'}catch(e){chatMsg.textContent=e.message}}
 async function pollTask(kind,taskId,msgEl,progEl,resultEl){
   currentTask=taskId;progEl.classList.remove('hidden');
+  saveUi({watch:{type:'task',id:taskId,kind,page:kind==='video'?'video':'image'},vidPrompt:kind==='video'?vidPrompt.value:savedUi().vidPrompt,imgPrompt:kind==='image'?imgPrompt.value:savedUi().imgPrompt});
   clearInterval(pollTimer);
   const myToken=++pollToken;
   let errCount=0;
@@ -702,11 +889,11 @@ async function pollTask(kind,taskId,msgEl,progEl,resultEl){
       progEl.value=d.progress||10;
       msgEl.textContent='Status: '+d.status+(d.progress?` (${d.progress}%)`:'');
       if(d.status==='completed'){
-        clearInterval(pollTimer);currentTask=null;progEl.value=100;msgEl.textContent='Selesai! Hasil tersimpan di menu Riwayat Hasil.';
+        clearInterval(pollTimer);currentTask=null;clearWatch(taskId);refreshActiveJobs();progEl.value=100;msgEl.textContent='Selesai! Hasil tersimpan di menu Riwayat Hasil.';
         if(kind==='image')resultEl.innerHTML=(d.urls||[]).map(u=>`<img class="result" src="${esc(u)}"><p><a href="${esc(u)}" download>Unduh gambar</a></p>`).join('');
         else if(d.url)resultEl.innerHTML=`<video class="result" controls playsinline preload="metadata" poster="${esc(posterFor(d.url))}" src="${esc(d.url)}"></video><p><a href="${esc(d.url)}" download>Unduh video</a></p>`;
       }else if(['failed','cancelled','error'].includes(d.status)){
-        clearInterval(pollTimer);currentTask=null;
+        clearInterval(pollTimer);currentTask=null;clearWatch(taskId);refreshActiveJobs();
         msgEl.textContent=d.status==='cancelled'?'Proses dihentikan.':('Gagal: '+(d.error||d.status));
         msgEl.className='err';
       }
@@ -717,7 +904,7 @@ async function pollTask(kind,taskId,msgEl,progEl,resultEl){
          final (gagal restart) terbaca. Batas ~3 menit. */
       errCount++;
       if(errCount>=45){
-        clearInterval(pollTimer);currentTask=null;
+        clearInterval(pollTimer);currentTask=null;clearWatch(taskId);
         msgEl.textContent='Gagal karena server restart di tengah proses. Silakan coba/render ulang.';
         msgEl.className='err';checkNotifications();
       }else{
@@ -732,7 +919,7 @@ function newForm(kind){
   /* Mulai baru: bersihkan form saja. Proses yang sedang jalan di server
      TIDAK dibatalkan dan hasilnya tetap masuk Riwayat Hasil; polling
      tampilan lama dihentikan agar tidak menimpa form baru. */
-  pollToken++;clearInterval(pollTimer);pollTimer=null;currentTask=null;
+  pollToken++;clearInterval(pollTimer);pollTimer=null;clearWatch(currentTask);currentTask=null;
   for(const f of refFiles[kind])URL.revokeObjectURL(f.url);
   refFiles[kind]=[];
   const e=refEls(kind);e.input.value='';renderRefThumbs(kind);
@@ -826,7 +1013,7 @@ async function makeVideo(){
 }
 async function stopTask(){
   if(!currentTask){alert('Tidak ada proses yang sedang jalan');return}
-  try{await api(`/api/task/${currentTask}/cancel`,{method:'POST'});clearInterval(pollTimer);currentTask=null;alert('Proses dihentikan')}
+  try{await api(`/api/task/${currentTask}/cancel`,{method:'POST'});clearInterval(pollTimer);clearWatch(currentTask);currentTask=null;refreshActiveJobs();alert('Proses dihentikan')}
   catch(e){alert(e.message)}
 }
 async function newEmail(){
@@ -959,6 +1146,11 @@ async function revokeUser(u){
 let currentJobId=null, jobTimer=null;
 async function pollJob(jobId,msgEl,progEl,onDone){
   currentJobId=jobId;
+  saveUi({watch:{type:'job',id:jobId,context:{page:currentPage,
+    vidMode:document.getElementById('vidMode')?vidMode.value:null,
+    project_id:currentPage==='video'?(vidSbCurrent&&vidSbCurrent.id):
+      currentPage==='storyboard'?(sbCurrent&&sbCurrent.id):
+      currentPage==='narration'?(narCurrent&&narCurrent.id):null}}});
   if(progEl)progEl.classList.remove('hidden');
   clearInterval(jobTimer);
   let errCount=0;
@@ -969,7 +1161,7 @@ async function pollJob(jobId,msgEl,progEl,onDone){
       if(progEl)progEl.value=d.progress||5;
       if(msgEl){msgEl.textContent=d.message||d.status;msgEl.className=d.status==='failed'?'err':'muted'}
       if(['completed','failed','cancelled'].includes(d.status)){
-        clearInterval(jobTimer);currentJobId=null;
+        clearInterval(jobTimer);currentJobId=null;clearWatch(jobId);refreshActiveJobs();
         if(onDone)onDone(d);
       }
     }catch(e){
@@ -978,7 +1170,7 @@ async function pollJob(jobId,msgEl,progEl,onDone){
       errCount++;
       const gone=/tidak ditemukan|restart/i.test(e.message||'');
       if(gone||errCount>=40){
-        clearInterval(jobTimer);currentJobId=null;
+        clearInterval(jobTimer);currentJobId=null;clearWatch(jobId);
         if(msgEl){msgEl.textContent='Gagal karena server restart di tengah proses. Silakan coba/render ulang.';msgEl.className='err'}
         checkNotifications();
         if(onDone)onDone({status:'failed',error:'server restart'});
@@ -992,7 +1184,7 @@ async function pollJob(jobId,msgEl,progEl,onDone){
 }
 async function stopJob(){
   if(!currentJobId){alert('Tidak ada proses background yang sedang jalan');return}
-  try{await api('/api/jobs/'+currentJobId+'/cancel',{method:'POST'});alert('Proses dihentikan')}
+  try{await api('/api/jobs/'+currentJobId+'/cancel',{method:'POST'});clearWatch(currentJobId);alert('Proses dihentikan')}
   catch(e){alert(e.message)}
 }
 function auditHtml(a){
@@ -1009,6 +1201,7 @@ function statusLabel(st){
 let vidSbCurrent=null, vidSbPollTimer=null;
 function stopVidSbPoll(){if(vidSbPollTimer){clearInterval(vidSbPollTimer);vidSbPollTimer=null}}
 function vidModeChange(){
+  saveUi({vidMode:vidMode.value});
   const sb=vidMode.value==='storyboard';
   vidSbBox.classList.toggle('hidden',!sb);
   vidNormalBox.classList.toggle('hidden',sb);
@@ -1047,7 +1240,7 @@ async function uploadVidSbTxt(){
   }catch(e){vidSbMsg.textContent=e.message;vidSbMsg.className='err'}
 }
 function renderVidSbDetail(sb){
-  vidSbCurrent=sb;sbCurrent=sb;
+  vidSbCurrent=sb;sbCurrent=sb;saveUi({vidSbId:sb.id,sbId:sb.id,vidMode:'storyboard'});
   const eps=sb.episodes.map(e=>`<div class="card">
     <b>Ep ${e.num} · ${esc(e.title)}</b> — ${esc(statusLabel(e.status))}${e.last_error?`<br><span class="err">${esc(e.last_error)}</span>`:''}
     <br><span class="muted">${esc(e.prompt)}</span>
@@ -1105,6 +1298,7 @@ async function mergeVidSb(force){
 /* ===== Storyboard ===== */
 let sbCurrent=null;
 function sbModeChange(){
+  saveUi({sbMode:sbMode.value});
   sbManualBox.classList.toggle('hidden',sbMode.value!=='manual');
   sbAiBox.classList.toggle('hidden',sbMode.value!=='ai');
   sbTxtBox.classList.toggle('hidden',sbMode.value!=='txt');
@@ -1203,7 +1397,7 @@ function renderSbDetail(sb,opts){
     editTrans:(document.getElementById('sbDEditTrans')||{}).value,
     speech:(document.getElementById('sbDSpeech')||{}).value,
     scrollY:window.scrollY}:null;
-  sbCurrent=sb;
+  sbCurrent=sb;saveUi({sbId:sb.id});
   const eps=sb.episodes.map(e=>`<tr><td>${e.num}</td><td><b>${esc(e.title)}</b><br><span class="muted">${esc(e.prompt)}</span>${e.dialog?`<br><span class="muted">💬 ${esc(e.dialog)}</span>`:''}
     ${e.url?`<br><video class="result" controls playsinline preload="metadata" poster="${esc(posterFor(e.url))}" src="${esc(e.url)}"></video><br><a href="${esc(e.url)}" download>Unduh Ep ${e.num}</a>`:''}</td>
     <td>${esc(statusLabel(e.status))}${e.last_error?`<br><span class="err">${esc(e.last_error)}</span>`:''}</td>
@@ -1396,7 +1590,7 @@ function renderNarDetail(p,opts){
     editTrans:(document.getElementById('narDEditTrans')||{}).value,
     speech:(document.getElementById('narDSpeech')||{}).value,
     scrollY:window.scrollY}:null;
-  narCurrent=p;
+  narCurrent=p;saveUi({narId:p.id});
   const segs=p.segments.map(s=>`<tr><td>${s.num}</td>
     <td>${s.kind==='narration'?'🎙':'🎭'} <b>${esc(s.title)}</b> (${Math.round(s.duration||0)}d)
     ${s.transcript?`<br><span class="muted">“${esc(s.transcript)}”</span>`:''}
@@ -1727,6 +1921,8 @@ async function uploadGdriveFile(){
   }catch(e){gdMsg.textContent=e.message;gdMsg.className='err'}
 }
 
+imgPrompt.addEventListener('input',()=>saveUi({imgPrompt:imgPrompt.value}));
+vidPrompt.addEventListener('input',()=>saveUi({vidPrompt:vidPrompt.value}));
 boot();
 </script>
 </body>
