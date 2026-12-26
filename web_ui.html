@@ -253,6 +253,7 @@ progress{accent-color:#a3e635}
     <label>Gambar referensi (opsional, bisa beberapa, maks 5 gambar, tiap gambar maks 10 MB)</label><input type="file" id="imgFile" accept="image/jpeg,image/png,image/webp,image/gif" multiple onchange="addRefFiles('img')">
     <div id="imgThumbs" class="refThumbs"></div><p id="imgRefCount" class="refCount"></p>
     <p><button class="primary" onclick="makeImage()">Buat Gambar</button>
+    <button id="imgNewBtn" onclick="newForm('img')">＋ New</button>
     <button onclick="stopTask()">Stop Proses</button></p>
     <progress id="imgProg" class="hidden" max="100" value="5"></progress>
     <p id="imgMsg" class="muted"></p><div id="imgResult"></div>
@@ -266,6 +267,7 @@ progress{accent-color:#a3e635}
     <label>Gambar referensi (opsional, bisa beberapa, maks 5 gambar, tiap gambar maks 10 MB)</label><input type="file" id="vidFile" accept="image/jpeg,image/png,image/webp,image/gif" multiple onchange="addRefFiles('vid')">
     <div id="vidThumbs" class="refThumbs"></div><p id="vidRefCount" class="refCount"></p>
     <p><button class="primary" onclick="makeVideo()">Buat Video</button>
+    <button id="vidNewBtn" onclick="newForm('vid')">＋ New</button>
     <button onclick="stopTask()">Stop Proses</button></p>
     <progress id="vidProg" class="hidden" max="100" value="5"></progress>
     <p id="vidMsg" class="muted"></p><div id="vidResult"></div>
@@ -476,7 +478,7 @@ progress{accent-color:#a3e635}
 </div>
 
 <script>
-let me=null, currentTask=null, pollTimer=null;
+let me=null, currentTask=null, pollTimer=null, pollToken=0;
 const MENU=[
  ['chat','Chat AI','💬'],['image','Buat Gambar','🎨'],['video','Buat Video','🎬'],
  ['history','Riwayat Hasil','🗂'],['storyboard','Storyboard / Serial','📖'],['narration','Studio Narasi','🎙'],
@@ -582,9 +584,12 @@ async function resetChat(){try{await api('/api/chat/reset',{method:'POST'});cons
 async function pollTask(kind,taskId,msgEl,progEl,resultEl){
   currentTask=taskId;progEl.classList.remove('hidden');
   clearInterval(pollTimer);
+  const myToken=++pollToken;
   const tick=async()=>{
+    if(myToken!==pollToken)return; /* form sudah di-New, jangan timpa tampilan baru */
     try{
       const d=await api(`/api/${kind}/${taskId}`);
+      if(myToken!==pollToken)return;
       progEl.value=d.progress||10;
       msgEl.textContent='Status: '+d.status+(d.progress?` (${d.progress}%)`:'');
       if(d.status==='completed'){
@@ -596,9 +601,27 @@ async function pollTask(kind,taskId,msgEl,progEl,resultEl){
         msgEl.textContent=d.status==='cancelled'?'Proses dihentikan.':('Gagal: '+(d.error||d.status));
         msgEl.className='err';
       }
-    }catch(e){msgEl.textContent=e.message;msgEl.className='err';clearInterval(pollTimer)}
+    }catch(e){if(myToken!==pollToken)return;msgEl.textContent=e.message;msgEl.className='err';clearInterval(pollTimer)}
   };
   tick();pollTimer=setInterval(tick,4000);
+}
+function newForm(kind){
+  /* Mulai baru: bersihkan form saja. Proses yang sedang jalan di server
+     TIDAK dibatalkan dan hasilnya tetap masuk Riwayat Hasil; polling
+     tampilan lama dihentikan agar tidak menimpa form baru. */
+  pollToken++;clearInterval(pollTimer);pollTimer=null;currentTask=null;
+  for(const f of refFiles[kind])URL.revokeObjectURL(f.url);
+  refFiles[kind]=[];
+  const e=refEls(kind);e.input.value='';renderRefThumbs(kind);
+  if(kind==='img'){
+    imgPrompt.value='';imgRatio.value='';
+    imgMsg.textContent='';imgMsg.className='muted';imgResult.innerHTML='';
+    imgProg.classList.add('hidden');imgProg.value=5;imgPrompt.focus();
+  }else{
+    vidPrompt.value='';vidDur.value=10;vidRatio.value='9:16';
+    vidMsg.textContent='';vidMsg.className='muted';vidResult.innerHTML='';
+    vidProg.classList.add('hidden');vidProg.value=5;vidPrompt.focus();
+  }
 }
 
 async function loadResultHistory(){
