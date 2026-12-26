@@ -1193,24 +1193,103 @@ def cancel_task(task_id: str, sess: dict = Depends(require_approved)):
     return {"ok": True, "status": "cancelled"}
 
 
+
+# --- Thumbnail/poster video -------------------------------------------------
+THUMB_DIR = os.path.join(DATA_DIR, "thumbnails")
+_THUMB_LOCK = threading.Lock()
+_VIDEO_EXTS = {".mp4", ".webm", ".mov", ".mkv", ".m4v"}
+
+
+def _check_media_access(sess: dict, name: str) -> None:
+    """Cek kepemilikan file media (dipakai /media dan /thumb)."""
+    if sess.get("admin"):
+        return
+    with _LOCK:
+        for _h in load_history():
+            if name in (_h.get("files") or []) and not _owns(sess, _h):
+                raise HTTPException(404, "Media tidak ditemukan")
+    import storyboard as _sb_mod
+    for _sb in _sb_mod.list_storyboards():
+        _files = [e.get("media_filename") for e in _sb.get("episodes") or []]
+        _files.append(f"serial_{_sb['id']}.mp4")
+        if name in _files and not _owns(sess, _sb):
+            raise HTTPException(404, "Media tidak ditemukan")
+
+
+def _make_thumbnail(src_path: str) -> str | None:
+    """Buat poster JPG dari frame ~detik ke-1 (fallback frame awal).
+
+    Hasil di-cache di data/thumbnails/ berdasarkan path+mtime+ukuran
+    sumber, jadi tidak dibuat ulang tiap request. Gagal -> None,
+    pemanggil menampilkan poster kosong, generate/riwayat tidak ikut gagal.
+    """
+    import subprocess
+    try:
+        st = os.stat(src_path)
+    except OSError:
+        return None
+    key = hashlib.sha256(
+        f"{os.path.abspath(src_path)}|{st.st_mtime_ns}|{st.st_size}"
+        .encode()).hexdigest()[:32]
+    out = os.path.join(THUMB_DIR, f"{key}.jpg")
+    if os.path.isfile(out) and os.path.getsize(out) > 0:
+        return out
+    with _THUMB_LOCK:
+        if os.path.isfile(out) and os.path.getsize(out) > 0:
+            return out
+        os.makedirs(THUMB_DIR, exist_ok=True)
+        tmp = out + f".tmp{os.getpid()}.jpg"
+        for seek in ("1", "0"):
+            try:
+                r = subprocess.run(
+                    ["ffmpeg", "-nostdin", "-v", "error", "-ss", seek,
+                     "-i", src_path, "-frames:v", "1",
+                     "-vf", "scale='min(480,iw)':-2", "-q:v", "4",
+                     "-y", tmp],
+                    capture_output=True, timeout=60)
+            except Exception as exc:  # ffmpeg hilang/timeout: poster kosong
+                log.warning("thumbnail gagal untuk %s: %s", src_path, exc)
+                return None
+            if r.returncode == 0 and os.path.isfile(tmp) \
+                    and os.path.getsize(tmp) > 0:
+                os.replace(tmp, out)
+                return out
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return None
+
+
+def _thumb_response(src_path: str):
+    thumb = _make_thumbnail(src_path)
+    if not thumb:
+        raise HTTPException(404, "Thumbnail tidak tersedia")
+    return FileResponse(
+        thumb, media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/thumb/{name}")
+def media_thumb(name: str, sess: dict = Depends(require_approved)):
+    """Poster untuk video di /media/{name}; cek owner sama seperti /media."""
+    if "/" in name or "\\" in name or ".." in name:
+        raise HTTPException(400, "Nama file tidak valid")
+    if os.path.splitext(name)[1].lower() not in _VIDEO_EXTS:
+        raise HTTPException(404, "Thumbnail tidak tersedia")
+    _check_media_access(sess, name)
+    local_path = os.path.join(CFG.media_dir, name)
+    if not os.path.isfile(local_path):
+        raise HTTPException(404, "Media tidak ditemukan")
+    return _thumb_response(local_path)
+
+
 @app.get("/media/{name}")
 def media_proxy(name: str, request: Request,
                 sess: dict = Depends(require_approved)):
     if "/" in name or "\\" in name or ".." in name:
         raise HTTPException(400, "Nama file tidak valid")
-    if not sess.get("admin"):
-        # File hasil generate tercatat hanya untuk pemiliknya.
-        with _LOCK:
-            for _h in load_history():
-                if name in (_h.get("files") or []) and not _owns(sess, _h):
-                    raise HTTPException(404, "Media tidak ditemukan")
-        # File hasil proyek storyboard/narasi hanya untuk pemiliknya.
-        import storyboard as _sb_mod
-        for _sb in _sb_mod.list_storyboards():
-            _files = [e.get("media_filename") for e in _sb.get("episodes") or []]
-            _files.append(f"serial_{_sb['id']}.mp4")
-            if name in _files and not _owns(sess, _sb):
-                raise HTTPException(404, "Media tidak ditemukan")
+    _check_media_access(sess, name)
     # File lokal disajikan langsung: FileResponse mendukung HTTP Range
     # (206) + Content-Length, wajib agar Safari iOS mau memutar video.
     import mimetypes
@@ -1995,6 +2074,16 @@ def _public_audit(audit: dict) -> dict:
             "results": results}
 
 
+@app.get("/api/storyboard/{sb_id}/thumb")
+def storyboard_thumb(sb_id: str, sess: dict = Depends(require_approved)):
+    sb_id = _get_sb_or_404(sess, sb_id)["id"]
+    path = os.path.join(BASE_DIR, "data", "storyboards", "merged",
+                        f"{sb_id}_full.mp4")
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Video gabungan belum ada")
+    return _thumb_response(path)
+
+
 @app.get("/api/storyboard/{sb_id}/download")
 def storyboard_download(sb_id: str, sess: dict = Depends(require_approved)):
     sb_id = _get_sb_or_404(sess, sb_id)["id"]
@@ -2349,6 +2438,31 @@ def narration_audit(proj_id: str, sess: dict = Depends(require_approved)):
 
     return start_job("narration_audit", "Audit QC Narasi", work,
                      owner=sess.get("u"))
+
+
+@app.get("/api/narration/{proj_id}/thumb")
+def narration_thumb(proj_id: str, sess: dict = Depends(require_approved)):
+    proj_id = _get_proj_or_404(sess, proj_id)["id"]
+    path = os.path.join(BASE_DIR, "data", "narration", "merged",
+                        f"{proj_id}_full.mp4")
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Video gabungan belum ada")
+    return _thumb_response(path)
+
+
+@app.get("/api/narration/{proj_id}/segments/{seg_num}/thumb")
+def narration_segment_thumb(proj_id: str, seg_num: int,
+                            sess: dict = Depends(require_approved)):
+    import narration_studio
+    proj = _get_proj_or_404(sess, proj_id)
+    seg = next((s for s in proj.get("segments") or []
+                if s.get("num") == seg_num), None)
+    mixed = (seg or {}).get("mixed_video") or ""
+    seg_dir = os.path.abspath(narration_studio.NAR_SEG_DIR)
+    if (not mixed or not os.path.isfile(mixed)
+            or not os.path.abspath(mixed).startswith(seg_dir)):
+        raise HTTPException(404, "Segmen belum selesai dirender")
+    return _thumb_response(mixed)
 
 
 @app.get("/api/narration/{proj_id}/download")
