@@ -44,6 +44,8 @@ USERS_FILE = os.path.join(DATA_DIR, "web_users.json")
 CHATS_FILE = os.path.join(DATA_DIR, "web_chats.json")
 VOUCHERS_FILE = os.path.join(DATA_DIR, "web_vouchers.json")
 HISTORY_FILE = os.path.join(DATA_DIR, "web_history.json")
+NOTIFICATIONS_FILE = os.path.join(DATA_DIR, "web_notifications.json")
+BOOT_MARKER_FILE = os.path.join(DATA_DIR, "web_boot_marker.json")
 SECRET_FILE = os.path.join(DATA_DIR, ".webapp_secret")
 API_BASE = os.environ.get("MUSE2API_LOCAL_URL", f"http://127.0.0.1:{CFG.port}").rstrip("/")
 SESSION_COOKIE = "museimam_session"
@@ -436,6 +438,10 @@ def api_call(method: str, path: str, timeout: int = 60, **kwargs):
 # teknis. Semua yang sampai ke user diterjemahkan di sini; detail asli
 # hanya dicatat di log server.
 _FRIENDLY_RULES = (
+    (("服务重启中断", "server restart", "restart di tengah proses",
+      "terputus karena restart"),
+     "Gagal karena server restart di tengah proses. "
+     "Silakan coba/render ulang."),
     (("没有可用账号", "没有可用的生成账号", "no available account", "no account",
       "请先在管理页面导入", "belum ada akun", "请检查账号池"),
      "Belum ada akun Muse yang terhubung di server. "
@@ -1057,7 +1063,7 @@ def _refresh_pending_history(sess: dict) -> None:
 def _public_history(entry: dict, sess: dict) -> dict:
     out = {k: entry.get(k) for k in
            ("id", "kind", "prompt", "task_id", "status", "files", "urls",
-            "created_at", "completed_at")}
+            "created_at", "completed_at", "error")}
     if sess.get("admin"):
         out["owner"] = entry.get("owner")
     return out
@@ -1099,6 +1105,295 @@ def delete_history(history_id: str, sess: dict = Depends(require_approved)):
                 except OSError:
                     pass
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------
+# Laporan popup bila generate/render terputus karena VM/server restart
+# --------------------------------------------------------------------------
+# Penanda boot disimpan persisten. Saat webapp start:
+# - boot_id berubah  -> VM restart: semua pekerjaan yang masih
+#   pending/processing/rendering dari boot sebelumnya pasti terputus.
+# - boot_id sama tapi proses webapp baru -> job background render
+#   storyboard/narasi tetap mati bersama proses lama, jadi episode/
+#   segmen "rendering" dikembalikan pending; riwayat generate hanya
+#   ditandai gagal bila task muse2api memang gagal karena restart
+#   (task bisa saja masih jalan di proses muse2api yang tidak restart).
+# Pekerjaan yang sebenarnya sudah selesai (file hasil ada / task
+# completed) tidak ditandai gagal. Setiap pekerjaan terputus membuat
+# notifikasi belum-dibaca untuk pemiliknya; UI menampilkannya sebagai
+# popup "Server sempat restart" sekali sampai ditutup user.
+RESTART_ERROR_MSG = ("Gagal karena server restart di tengah proses. "
+                     "Silakan coba/render ulang.")
+_PROCESS_STARTED_AT = int(time.time())
+
+
+def _current_boot_id() -> str:
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def load_notifications() -> list:
+    data = _load_json(NOTIFICATIONS_FILE, [])
+    return data if isinstance(data, list) else []
+
+
+def save_notifications(items: list) -> None:
+    _save_json(NOTIFICATIONS_FILE, items)  # chmod 600 via _save_json
+
+
+def add_notification(owner: str, kind: str, title: str, message: str,
+                     ref: str = "", action: dict | None = None) -> bool:
+    """Tambah notifikasi belum-dibaca; dedupe per owner+kind+ref."""
+    owner = owner or WEB_ADMIN_USERNAME
+    with _LOCK:
+        items = load_notifications()
+        if ref and any(i.get("owner") == owner and i.get("kind") == kind
+                       and i.get("ref") == ref and not i.get("read_at")
+                       for i in items):
+            return False
+        items.append({
+            "id": secrets.token_hex(8), "owner": owner, "kind": kind,
+            "title": (title or "")[:200], "message": (message or "")[:500],
+            "ref": ref, "action": action or {},
+            "created_at": int(time.time()), "read_at": None,
+        })
+        # Jaga ukuran file: simpan maks 300 notifikasi terakhir.
+        save_notifications(items[-300:])
+    return True
+
+
+class NotificationReadIn(BaseModel):
+    ids: list[str] = []
+
+
+@app.get("/api/notifications")
+def notifications_list(sess: dict = Depends(require_approved)):
+    """Notifikasi belum dibaca milik sesi ini saja (admin: miliknya)."""
+    with _LOCK:
+        mine = [i for i in load_notifications()
+                if i.get("owner") == sess.get("u") and not i.get("read_at")]
+    mine.sort(key=lambda i: i.get("created_at") or 0)
+    return {"notifications": mine, "unread": len(mine)}
+
+
+@app.post("/api/notifications/read")
+def notifications_read(req: NotificationReadIn,
+                       sess: dict = Depends(require_approved)):
+    """Tandai dibaca: ids tertentu, atau semua milik sesi bila kosong."""
+    wanted = set(req.ids or [])
+    marked = 0
+    with _LOCK:
+        items = load_notifications()
+        for i in items:
+            if (i.get("owner") == sess.get("u") and not i.get("read_at")
+                    and (not wanted or i.get("id") in wanted)):
+                i["read_at"] = int(time.time())
+                marked += 1
+        if marked:
+            save_notifications(items)
+    return {"ok": True, "marked": marked}
+
+
+def _task_snapshot() -> dict:
+    """Baca data/tasks.json muse2api (read-only) untuk cek status task."""
+    data = _load_json(CFG.tasks_file, {})
+    if isinstance(data, dict):
+        tasks = data.get("tasks", data)
+        if isinstance(tasks, dict):
+            return tasks
+        if isinstance(tasks, list):
+            return {str(t.get("id")): t for t in tasks if isinstance(t, dict)}
+    if isinstance(data, list):
+        return {str(t.get("id")): t for t in data if isinstance(t, dict)}
+    return {}
+
+
+def _task_result_url(task: dict) -> str:
+    result = task.get("result") if isinstance(task.get("result"), dict) else {}
+    url = (task.get("url") or result.get("url")
+           or (result.get("video") or {}).get("url") or "")
+    if not url:
+        for item in result.get("data") or task.get("data") or []:
+            if isinstance(item, dict) and item.get("url"):
+                url = item["url"]
+                break
+    return rewrite_media_urls(url) if url else ""
+
+
+def _media_file_exists(name: str) -> bool:
+    name = os.path.basename(str(name or ""))
+    return bool(name) and os.path.isfile(os.path.join(CFG.media_dir, name))
+
+
+def _sweep_history_after_restart(vm_restart: bool, tasks: dict) -> int:
+    """Tandai riwayat pending/processing yang terputus restart."""
+    marked = 0
+    with _LOCK:
+        items = load_history()
+        changed = False
+        for entry in items:
+            if entry.get("status") in ("completed", "failed",
+                                       "cancelled", "error"):
+                continue
+            if (entry.get("created_at") or 0) >= _PROCESS_STARTED_AT:
+                continue  # pekerjaan boot/proses saat ini, jangan ganggu
+            task = tasks.get(str(entry.get("task_id"))) or {}
+            tstatus = str(task.get("status") or "")
+            url = _task_result_url(task) if task else ""
+            if tstatus in ("completed", "succeeded") and url:
+                entry["status"] = "completed"
+                entry["urls"] = [url]
+                entry["files"] = [n for n in [_media_name_from_url(url)] if n]
+                entry["completed_at"] = entry.get("completed_at") or int(time.time())
+                changed = True
+                continue
+            if any(_media_file_exists(f) for f in entry.get("files") or []):
+                continue  # file hasil ada, jangan tandai gagal
+            terror = str(task.get("error") or "")
+            restart_failed = (tstatus in ("failed", "error") and (
+                "重启" in terror or "restart" in terror.lower()))
+            if not vm_restart and not restart_failed:
+                continue  # mungkin masih jalan di muse2api; polling lanjut
+            entry["status"] = "failed"
+            entry["error"] = RESTART_ERROR_MSG
+            entry["completed_at"] = int(time.time())
+            changed = True
+            marked += 1
+            kind = entry.get("kind") or "video"
+            label = "Video" if kind == "video" else "Gambar"
+            prompt = (entry.get("prompt") or "").strip()
+            add_notification(
+                entry.get("owner"), f"restart_{kind}",
+                f"{label} gagal karena server restart",
+                (f"“{prompt[:120]}” " if prompt else "")
+                + "terputus di tengah proses karena server restart. "
+                  "Silakan buat ulang.",
+                ref=f"history:{entry.get('task_id')}",
+                action={"page": "history", "label": "Lihat Riwayat Hasil"})
+        if changed:
+            save_history(items)
+    return marked
+
+
+def _sweep_storyboards_after_restart(tasks: dict) -> int:
+    """Episode rendering -> pending (siap render ulang) + notifikasi."""
+    import storyboard
+    marked = 0
+    for sb in storyboard.list_storyboards():
+        changed = False
+        for ep in sb.get("episodes") or []:
+            if ep.get("status") != "rendering":
+                continue
+            task = tasks.get(str(ep.get("task_id"))) or {}
+            fn = ep.get("media_filename") or _media_name_from_url(
+                _task_result_url(task)) if task else ep.get("media_filename")
+            if fn and _media_file_exists(fn):
+                ep["status"] = "done"
+                ep["media_filename"] = fn
+                changed = True
+                continue
+            ep["status"] = "pending"
+            ep["last_error"] = RESTART_ERROR_MSG
+            changed = True
+            marked += 1
+            add_notification(
+                sb.get("owner"), "restart_storyboard",
+                "Render storyboard terputus karena server restart",
+                f"“{sb.get('title') or 'Storyboard'}” episode "
+                f"{ep.get('num')} ({ep.get('title') or ''}) terputus di "
+                "tengah render karena server restart. Episode sudah "
+                "dikembalikan ke antrean, silakan render ulang.",
+                ref=f"storyboard:{sb.get('id')}:{ep.get('num')}",
+                action={"page": "video_storyboard",
+                        "project_id": sb.get("id"),
+                        "label": "Render Ulang di Buat Video"})
+        if changed:
+            storyboard.save_storyboard(sb)
+    return marked
+
+
+def _sweep_narrations_after_restart(tasks: dict) -> int:
+    """Segmen narasi rendering -> pending + notifikasi."""
+    import narration_studio
+    marked = 0
+    for proj in narration_studio.list_projects():
+        changed = False
+        for seg in proj.get("segments") or []:
+            if seg.get("status") != "rendering":
+                continue
+            mixed = seg.get("mixed_video") or ""
+            if mixed and os.path.isfile(mixed):
+                seg["status"] = "done"
+                changed = True
+                continue
+            seg["status"] = "pending"
+            seg["last_error"] = RESTART_ERROR_MSG
+            changed = True
+            marked += 1
+            add_notification(
+                proj.get("owner"), "restart_narration",
+                "Render narasi terputus karena server restart",
+                f"“{proj.get('title') or 'Studio Narasi'}” segmen "
+                f"{seg.get('num')} terputus di tengah render karena "
+                "server restart. Segmen sudah dikembalikan ke antrean, "
+                "silakan render ulang.",
+                ref=f"narration:{proj.get('id')}:{seg.get('num')}",
+                action={"page": "narration",
+                        "project_id": proj.get("id"),
+                        "label": "Render Ulang di Studio Narasi"})
+        if changed:
+            narration_studio.save_project(proj)
+    return marked
+
+
+def run_restart_sweep(boot_id: str | None = None) -> dict:
+    """Deteksi restart dari penanda boot lalu sapu pekerjaan terputus.
+
+    Idempotent: notifikasi dedupe per pekerjaan, status yang sudah
+    final tidak disentuh, jadi aman dipanggil ulang.
+    """
+    boot_id = _current_boot_id() if boot_id is None else boot_id
+    marker = _load_json(BOOT_MARKER_FILE, {})
+    prev_boot = marker.get("boot_id") if isinstance(marker, dict) else None
+    vm_restart = bool(prev_boot and boot_id and prev_boot != boot_id)
+    tasks = _task_snapshot()
+    result = {
+        "vm_restart": vm_restart,
+        "history_failed": _sweep_history_after_restart(vm_restart, tasks),
+        "storyboard_episodes": _sweep_storyboards_after_restart(tasks),
+        "narration_segments": _sweep_narrations_after_restart(tasks),
+    }
+    _save_json(BOOT_MARKER_FILE, {
+        "boot_id": boot_id, "pid": os.getpid(),
+        "started_at": _PROCESS_STARTED_AT,
+    })
+    if any(result[k] for k in ("history_failed", "storyboard_episodes",
+                               "narration_segments")):
+        log.warning("sapu restart: %s", result)
+    return result
+
+
+@app.on_event("startup")
+def _restart_sweep_on_startup():
+    if os.environ.get("MUSEIMAM_DISABLE_RESTART_SWEEP") == "1":
+        return
+
+    def work():
+        # Beri muse2api kesempatan start & menandai task-nya dulu,
+        # supaya status completed/failed-restart terbaca akurat.
+        for delay in (2, 5, 10):
+            try:
+                run_restart_sweep()
+                return
+            except Exception:  # noqa: BLE001
+                log.exception("sapu restart gagal, coba lagi")
+                time.sleep(delay)
+
+    threading.Thread(target=work, daemon=True,
+                     name="restart-sweep").start()
 
 
 # --------------------------------------------------------------------------
@@ -1726,6 +2021,7 @@ def _public_storyboard(sb: dict) -> dict:
             "dialog": e.get("dialog") or "",
             "duration": e.get("duration"),
             "status": e.get("status") or "pending",
+            "last_error": e.get("last_error") or "",
             "url": f"/media/{fn}" if fn else None,
         })
     merged = os.path.join(
@@ -2008,6 +2304,7 @@ def _render_sb_episode(sb_id: str, ep_num: int, job: dict) -> bool:
     if not ep:
         raise RuntimeError(f"Episode {ep_num} tidak ditemukan")
     ep["status"] = "rendering"
+    ep["last_error"] = ""
     storyboard.save_storyboard(sb)
     try:
         payload = storyboard.build_episode_payload(sb, ep_num)
@@ -2167,6 +2464,7 @@ def _public_narration(proj: dict) -> dict:
             "start": s.get("start"), "end": s.get("end"),
             "transcript": s.get("transcript"), "prompt": s.get("prompt"),
             "status": s.get("status") or "pending",
+            "last_error": s.get("last_error") or "",
             "url": (f"/api/narration/{proj['id']}/segments/{s.get('num')}/download"
                     if mixed and os.path.isfile(mixed) else None),
         })
@@ -2370,6 +2668,7 @@ def _render_nar_segment(proj_id: str, seg_num: int, job: dict) -> bool:
     if not seg:
         raise RuntimeError(f"Segmen {seg_num} tidak ditemukan")
     seg["status"] = "rendering"
+    seg["last_error"] = ""
     narration_studio.save_project(proj)
     try:
         payload = narration_studio.build_segment_payload(proj, seg_num)

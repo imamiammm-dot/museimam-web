@@ -80,6 +80,11 @@ main section{animation:fadeIn .45s cubic-bezier(.2,.8,.2,1) both}
 .card h2{font-size:24px;margin:0 0 6px;font-weight:800}
 .card h3{font-size:17px;margin:26px 0 4px}
 .hidden{display:none!important}.muted{color:var(--muted);line-height:1.6}.err{color:var(--err)}.ok{color:var(--ok)}
+.modalOverlay{position:fixed;inset:0;z-index:999;background:rgba(2,8,5,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:grid;place-items:center;padding:18px}
+.modalBox{background:var(--panel);border:1px solid rgba(232,193,90,.45);border-radius:24px;max-width:520px;width:100%;max-height:86vh;overflow:auto;padding:26px;box-shadow:0 30px 80px -20px rgba(0,0,0,.9);animation:fadeIn .3s both}
+.modalBox h2{margin:0 0 8px;font-size:22px}
+.modalBox ul{margin:10px 0;padding-left:20px;line-height:1.6}
+.modalBox .row{margin-top:18px;flex-wrap:wrap}
 .row{display:flex;gap:12px;align-items:flex-end}.row>*{flex:1}.row button{flex:0 0 auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{padding:11px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -505,6 +510,18 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
 </div>
 </div>
 
+<div id="restartModal" class="modalOverlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="restartModalTitle">
+  <div class="modalBox">
+    <h2 id="restartModalTitle">⚠️ Server sempat restart</h2>
+    <p class="muted">Maaf, server restart di tengah proses sehingga pekerjaan berikut gagal dan harus diulang. Tidak perlu menunggu lagi.</p>
+    <ul id="restartModalList"></ul>
+    <div class="row">
+      <button class="primary" id="restartModalAction" onclick="restartModalGo()">Render Ulang / Coba Lagi</button>
+      <button onclick="closeRestartModal()">Mengerti</button>
+    </div>
+  </div>
+</div>
+
 <script>
 let me=null, currentTask=null, pollTimer=null, pollToken=0;
 const MENU=[
@@ -557,7 +574,63 @@ async function boot(){
   const ADMIN_MENU=['otp','email','accounts','status','vpn','proxy','gdrive'];
   menu.innerHTML=MENU.filter(([id])=>me.admin||!ADMIN_MENU.includes(id)).map(([id,label,icon])=>
     `<button data-menu="${esc(id)}" onclick="showPage('${esc(id)}')"><span class="ic">${icon||'•'}</span>${esc(label)}</button>`).join('');
-  showPage('chat'); loadHistory();
+  showPage('chat'); loadHistory(); startNotificationPolling();
+}
+/* ===== Popup laporan server restart ===== */
+let notifTimer=null, notifShownIds=new Set(), notifCurrent=[];
+async function checkNotifications(){
+  if(!me||!me.logged_in)return;
+  try{
+    const d=await api('/api/notifications');
+    const fresh=(d.notifications||[]).filter(n=>!notifShownIds.has(n.id));
+    if(fresh.length&&restartModal.classList.contains('hidden')){
+      notifCurrent=fresh;
+      fresh.forEach(n=>notifShownIds.add(n.id));
+      restartModalList.innerHTML=fresh.map(n=>{
+        const when=n.created_at?new Date(n.created_at*1000).toLocaleString('id-ID'):'';
+        return `<li><b>${esc(n.title)}</b><br>${esc(n.message)}${when?`<br><span class="muted">${esc(when)}</span>`:''}</li>`;
+      }).join('');
+      const act=fresh.find(n=>n.action&&['video_storyboard','narration'].includes(n.action.page))||fresh.find(n=>n.action&&n.action.page);
+      restartModalAction.textContent=(act&&act.action.label)||'Render Ulang / Coba Lagi';
+      restartModalAction.classList.toggle('hidden',!act);
+      restartModal.classList.remove('hidden');
+    }
+  }catch(e){/* server mungkin sedang restart; tick berikutnya coba lagi */}
+}
+function startNotificationPolling(){
+  checkNotifications();
+  if(notifTimer)clearInterval(notifTimer);
+  notifTimer=setInterval(checkNotifications,30000);
+}
+async function markNotificationsRead(){
+  const ids=notifCurrent.map(n=>n.id);
+  notifCurrent=[];
+  if(!ids.length)return;
+  try{await api('/api/notifications/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})})}catch(e){}
+}
+async function closeRestartModal(){
+  restartModal.classList.add('hidden');
+  await markNotificationsRead();
+}
+async function restartModalGo(){
+  const act=notifCurrent.find(n=>n.action&&['video_storyboard','narration'].includes(n.action.page))||notifCurrent.find(n=>n.action&&n.action.page);
+  restartModal.classList.add('hidden');
+  await markNotificationsRead();
+  if(!act)return;
+  const a=act.action;
+  if(a.page==='video_storyboard'){
+    showPage('video');
+    vidMode.value='storyboard';vidModeChange();
+    await loadVidSbList();
+    if(a.project_id){vidSbSelect.value=a.project_id;openVidSb()}
+  }else if(a.page==='narration'){
+    showPage('narration');
+    if(a.project_id&&typeof openNarration==='function')openNarration(a.project_id);
+  }else if(a.page==='history'){
+    showPage('history');
+  }else{
+    showPage(a.page);
+  }
 }
 let currentPage='chat';
 function showPage(id){
@@ -619,10 +692,12 @@ async function pollTask(kind,taskId,msgEl,progEl,resultEl){
   currentTask=taskId;progEl.classList.remove('hidden');
   clearInterval(pollTimer);
   const myToken=++pollToken;
+  let errCount=0;
   const tick=async()=>{
     if(myToken!==pollToken)return; /* form sudah di-New, jangan timpa tampilan baru */
     try{
       const d=await api(`/api/${kind}/${taskId}`);
+      errCount=0;
       if(myToken!==pollToken)return;
       progEl.value=d.progress||10;
       msgEl.textContent='Status: '+d.status+(d.progress?` (${d.progress}%)`:'');
@@ -635,7 +710,21 @@ async function pollTask(kind,taskId,msgEl,progEl,resultEl){
         msgEl.textContent=d.status==='cancelled'?'Proses dihentikan.':('Gagal: '+(d.error||d.status));
         msgEl.className='err';
       }
-    }catch(e){if(myToken!==pollToken)return;msgEl.textContent=e.message;msgEl.className='err';clearInterval(pollTimer)}
+    }catch(e){
+      if(myToken!==pollToken)return;
+      /* Koneksi putus bisa berarti server/VM restart: jangan langsung
+         menyerah, coba sambung lagi sampai server pulih lalu status
+         final (gagal restart) terbaca. Batas ~3 menit. */
+      errCount++;
+      if(errCount>=45){
+        clearInterval(pollTimer);currentTask=null;
+        msgEl.textContent='Gagal karena server restart di tengah proses. Silakan coba/render ulang.';
+        msgEl.className='err';checkNotifications();
+      }else{
+        msgEl.textContent='Koneksi ke server terputus, mungkin server sedang restart… mencoba menyambung lagi, tidak perlu refresh.';
+        msgEl.className='err';
+      }
+    }
   };
   tick();pollTimer=setInterval(tick,4000);
 }
@@ -672,6 +761,7 @@ async function loadResultHistory(){
       return `<div class="card" style="margin:12px 0">
         <p><b>${it.kind==='video'?'🎬 Video':'🎨 Gambar'}</b> · ${statusTxt} · <span class="muted">${esc(when)}</span>${it.owner?` · <span class="muted">${esc(it.owner)}</span>`:''}</p>
         ${it.prompt?`<p class="muted">${esc(it.prompt)}</p>`:''}
+        ${it.error?`<p class="err">${esc(it.error)}</p>`:''}
         ${media}
         <p><button onclick="deleteHistoryItem('${esc(it.id)}')">🗑 Hapus</button></p>
       </div>`;
@@ -871,9 +961,11 @@ async function pollJob(jobId,msgEl,progEl,onDone){
   currentJobId=jobId;
   if(progEl)progEl.classList.remove('hidden');
   clearInterval(jobTimer);
+  let errCount=0;
   const tick=async()=>{
     try{
       const d=await api('/api/jobs/'+jobId);
+      errCount=0;
       if(progEl)progEl.value=d.progress||5;
       if(msgEl){msgEl.textContent=d.message||d.status;msgEl.className=d.status==='failed'?'err':'muted'}
       if(['completed','failed','cancelled'].includes(d.status)){
@@ -881,8 +973,19 @@ async function pollJob(jobId,msgEl,progEl,onDone){
         if(onDone)onDone(d);
       }
     }catch(e){
-      clearInterval(jobTimer);currentJobId=null;
-      if(msgEl){msgEl.textContent=e.message;msgEl.className='err'}
+      /* Job hilang (404) setelah server pulih = job mati karena
+         restart. Error koneksi: retry dulu sampai server kembali. */
+      errCount++;
+      const gone=/tidak ditemukan|restart/i.test(e.message||'');
+      if(gone||errCount>=40){
+        clearInterval(jobTimer);currentJobId=null;
+        if(msgEl){msgEl.textContent='Gagal karena server restart di tengah proses. Silakan coba/render ulang.';msgEl.className='err'}
+        checkNotifications();
+        if(onDone)onDone({status:'failed',error:'server restart'});
+      }else if(msgEl){
+        msgEl.textContent='Koneksi ke server terputus, mungkin server sedang restart… mencoba menyambung lagi, tidak perlu refresh.';
+        msgEl.className='err';
+      }
     }
   };
   tick();jobTimer=setInterval(tick,3000);
@@ -946,7 +1049,7 @@ async function uploadVidSbTxt(){
 function renderVidSbDetail(sb){
   vidSbCurrent=sb;sbCurrent=sb;
   const eps=sb.episodes.map(e=>`<div class="card">
-    <b>Ep ${e.num} · ${esc(e.title)}</b> — ${esc(statusLabel(e.status))}
+    <b>Ep ${e.num} · ${esc(e.title)}</b> — ${esc(statusLabel(e.status))}${e.last_error?`<br><span class="err">${esc(e.last_error)}</span>`:''}
     <br><span class="muted">${esc(e.prompt)}</span>
     ${e.dialog?`<br><span class="muted">💬 ${esc(e.dialog)}</span>`:''}
     ${e.url?`<br><video class="result" controls playsinline preload="metadata" poster="${esc(posterFor(e.url))}" src="${esc(e.url)}"></video><br><a href="${esc(e.url)}" download>Unduh Ep ${e.num}</a>`:''}
@@ -1103,7 +1206,7 @@ function renderSbDetail(sb,opts){
   sbCurrent=sb;
   const eps=sb.episodes.map(e=>`<tr><td>${e.num}</td><td><b>${esc(e.title)}</b><br><span class="muted">${esc(e.prompt)}</span>${e.dialog?`<br><span class="muted">💬 ${esc(e.dialog)}</span>`:''}
     ${e.url?`<br><video class="result" controls playsinline preload="metadata" poster="${esc(posterFor(e.url))}" src="${esc(e.url)}"></video><br><a href="${esc(e.url)}" download>Unduh Ep ${e.num}</a>`:''}</td>
-    <td>${esc(statusLabel(e.status))}</td>
+    <td>${esc(statusLabel(e.status))}${e.last_error?`<br><span class="err">${esc(e.last_error)}</span>`:''}</td>
     <td><button onclick="renderSbEp(${e.num})">Render</button>
     <button onclick="editSbEp(${e.num})">Edit</button></td></tr>`).join('');
   sbDetail.innerHTML=`<div class="card">
@@ -1299,7 +1402,7 @@ function renderNarDetail(p,opts){
     ${s.transcript?`<br><span class="muted">“${esc(s.transcript)}”</span>`:''}
     <br><span class="muted">${esc(s.prompt)}</span>
     ${s.url?`<br><video class="result" controls playsinline preload="metadata" poster="${esc(posterFor(s.url))}" src="${esc(s.url)}"></video><br><a href="${esc(s.url)}" download>Unduh Segmen ${s.num}</a>`:''}</td>
-    <td>${esc(statusLabel(s.status))}</td>
+    <td>${esc(statusLabel(s.status))}${s.last_error?`<br><span class="err">${esc(s.last_error)}</span>`:''}</td>
     <td><button onclick="renderNarSeg(${s.num})">Render</button>
     <button onclick="editNarSeg(${s.num})">Edit</button>
     ${s.kind==='insert'?`<button onclick="deleteNarSeg(${s.num})">Hapus</button>`:''}</td></tr>`).join('');

@@ -80,6 +80,8 @@ data/web_proxies.json
 data/web_gdrive.json
 data/web_vouchers.json
 data/web_history.json
+data/web_notifications.json
+data/web_boot_marker.json
 deploy-local/bin/
 deploy-local/build/
 deploy-local/shots/
