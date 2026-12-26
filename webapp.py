@@ -20,6 +20,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import pathlib
 import re
@@ -34,6 +35,8 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
 from pydantic import BaseModel
 
 from config import CFG
+
+log = logging.getLogger("museimam-web")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -429,14 +432,92 @@ def api_call(method: str, path: str, timeout: int = 60, **kwargs):
     return data
 
 
+# Pesan error dari engine/muse2api banyak yang berbahasa Mandarin/Inggris
+# teknis. Semua yang sampai ke user diterjemahkan di sini; detail asli
+# hanya dicatat di log server.
+_FRIENDLY_RULES = (
+    (("没有可用账号", "没有可用的生成账号", "no available account", "no account",
+      "请先在管理页面导入", "belum ada akun", "请检查账号池"),
+     "Belum ada akun Muse yang terhubung di server. "
+     "Admin perlu menambahkan akun dulu lewat panel admin."),
+    (("国家或地区", "地区暂不支持", "不支持视频生成", "region", "country"),
+     "Wilayah akun yang dipakai sedang tidak mendukung generate ini. "
+     "Coba lagi, sistem akan memakai akun lain; bila tetap gagal, "
+     "hubungi admin."),
+    (("媒体服务暂时不可用", "视频服务过载", "服务暂时不可用", "服务过载",
+      "overloaded", "service busy", "503"),
+     "Layanan generate muse.ai sedang sibuk/overload. "
+     "Tunggu beberapa menit lalu coba lagi."),
+    (("额度", "quota", "rate limit", "冷却", "cooldown"),
+     "Kuota akun Muse di server sedang habis atau dalam masa cooldown. "
+     "Tunggu beberapa saat lalu coba lagi; bila sering terjadi, "
+     "admin perlu menambah akun."),
+    (("等待空闲账号", "所有账号均处于繁忙", "排队时限", "queue is full",
+      "antrean penuh"),
+     "Semua akun sedang dipakai pengguna lain, antrean penuh. "
+     "Tunggu beberapa menit lalu coba lagi."),
+    (("等待生成超时", "生成时限已到", "任务准备超时", "生成准备超时",
+      "页面加载超时", "网关连接超时", "云端 vm 连接超时", "等待助手",
+      "timed out", "timeout"),
+     "muse.ai tidak mengeluarkan hasil tepat waktu. Coba lagi; "
+     "untuk video, turunkan durasi (mis. 10 detik) dan sederhanakan "
+     "prompt agar lebih cepat selesai."),
+    (("模型未生成媒体", "违反了使用政策", "content policy", "refusal",
+      "refused", "ditolak"),
+     "Permintaan ditolak muse.ai, kemungkinan isi prompt/referensi "
+     "dianggap melanggar kebijakan. Ubah prompt atau gambar "
+     "referensinya lalu coba lagi."),
+    (("参考素材", "参考图", "上传控件", "reference image", "reference media"),
+     "Gambar referensi gagal diunggah/dibaca. Coba gambar lain yang "
+     "lebih kecil (JPG/PNG, maks 10 MB per gambar)."),
+    (("提示词没有发出去", "提示词发送未确认", "找不到聊天输入框"),
+     "Prompt gagal terkirim ke muse.ai. Coba lagi sebentar lagi."),
+    (("未能取回", "已生成但未能", "提取成品", "下载成品", "只返回了本次上传"),
+     "Hasil sebenarnya sempat dibuat tapi gagal diambil dari muse.ai. "
+     "Coba generate lagi."),
+    (("登出", "会话认证失败", "重新登录", "重新导入 cookie", "one-tap",
+      "unauthorized", "401"),
+     "Sesi akun Muse di server bermasalah/kedaluwarsa. "
+     "Admin perlu login ulang akunnya; coba lagi nanti."),
+    (("代理", "proxy", "407"),
+     "Koneksi keluar server (VPN/proxy) sedang bermasalah. "
+     "Tunggu beberapa menit lalu coba lagi; bila berlanjut hubungi admin."),
+    (("chromium", "浏览器未连接", "独立浏览器会话", "独立账号会话"),
+     "Browser di server sedang bermasalah. Coba lagi sebentar lagi; "
+     "bila berlanjut hubungi admin."),
+    (("任务已取消", "已取消", "cancelled", "canceled", "dihentikan"),
+     "Proses dibatalkan."),
+    (("task 不存在", "任务不存在", "文件不存在", "not found"),
+     "Tugas/file tidak ditemukan, mungkin sudah kedaluwarsa. "
+     "Silakan buat ulang."),
+    (("必须是数组", "文件类型不受支持", "不是有效素材", "超过", "最多"),
+     "Gambar referensi tidak valid atau melebihi batas. Periksa "
+     "jumlah (maks 5), format, dan ukuran gambar lalu coba lagi."),
+)
+
+_ID_MARKERS = ("tidak", "gagal", "sudah", "belum", "silakan", "coba",
+               "maksimal", "maks", "harus", "kosong", "dihentikan",
+               "terlalu", "hanya", "perlu", "admin", "kode", "voucher",
+               "gambar", "video", "berhasil", "sedang", "tunggu")
+
+
 def friendly_error(detail: str) -> str:
     text = (detail or "").strip()
+    if not text:
+        return ""
     low = text.lower()
-    if any(k in low for k in ("没有可用账号", "no available account", "no account",
-                              "请先在管理页面导入", "belum ada akun")):
-        return ("Belum ada akun Muse yang terhubung di server. "
-                "Admin perlu menambahkan akun dulu lewat panel admin.")
-    return text
+    for keys, message in _FRIENDLY_RULES:
+        if any(k in low for k in keys):
+            if text != message:
+                log.warning("error generate (asli): %s", text[:500])
+            return message
+    # Sudah Bahasa Indonesia yang wajar -> tampilkan apa adanya.
+    if not re.search(r"[\u4e00-\u9fff]", text) and \
+            any(k in low for k in _ID_MARKERS):
+        return text
+    log.warning("error generate tak dikenal (asli): %s", text[:500])
+    return ("Generate gagal karena gangguan di sisi muse.ai/server. "
+            "Coba lagi sebentar lagi; bila berulang, hubungi admin.")
 
 
 def ensure_account_available() -> None:

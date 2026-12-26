@@ -84,6 +84,20 @@ BUSY_RETRY_MIN_REMAINING = max(0.0, float(os.environ.get("MUSE2API_BUSY_RETRY_MI
 VIDEO_HEDGE = os.environ.get("MUSE2API_VIDEO_HEDGE", "1") != "0"
 VIDEO_HEDGE_WINDOW = max(0.0, float(os.environ.get("MUSE2API_VIDEO_HEDGE_WINDOW", "1200")))
 VIDEO_HEDGE_LEASE_TIMEOUT = max(0.1, float(os.environ.get("MUSE2API_VIDEO_HEDGE_LEASE_TIMEOUT", "5")))
+# A stuck first video attempt must not eat the whole generation budget:
+# cap it so the retry (which already rotates to another pool account and a
+# fresh thread) still gets a real chance inside the same total timeout.
+# Observed successful videos finish in ~315-602s, so 600s per attempt is
+# a balanced split of the default 1200s budget. 0 disables the cap.
+VIDEO_ATTEMPT_TIMEOUT = max(0.0, float(os.environ.get("MUSE2API_VIDEO_ATTEMPT_TIMEOUT", "600")))
+
+
+def _attempt_timeout(kind: str, attempt: int, remaining: float) -> float:
+    """Per-attempt engine timeout; only the first video attempt is capped."""
+    if (kind == "video" and attempt == 0 and VIDEO_ATTEMPT_TIMEOUT > 0
+            and remaining > VIDEO_ATTEMPT_TIMEOUT * 1.5):
+        return VIDEO_ATTEMPT_TIMEOUT
+    return remaining
 _OVERLOAD_LOCK = threading.Lock()
 _last_overload = 0.0
 
@@ -1726,7 +1740,8 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
                 if stop_event is not None:
                     engine_kwargs["stop_event"] = stop_event
                 res = engine.generate(cur_acc["cookies"], prompt, expect=kind,
-                                      timeout=remaining, expires=cur_acc.get("cookies_exp"),
+                                      timeout=_attempt_timeout(kind, attempt, remaining),
+                                      expires=cur_acc.get("cookies_exp"),
                                       account_id=cur_acc["id"], on_progress=on_progress,
                                       reference_image=reference_image, **engine_kwargs)
                 store.mark(cur_acc["id"], True, "")
