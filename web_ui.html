@@ -179,6 +179,7 @@ nav button.active,button.active{background:var(--grad);color:var(--ink);font-wei
 h2{letter-spacing:-.015em}
 .badge.ok{color:#a3e635;border-color:rgba(163,230,53,.4)}
 progress{accent-color:#a3e635}
+button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);color:#ffb4a2}
 </style>
 </head>
 <body>
@@ -291,7 +292,7 @@ progress{accent-color:#a3e635}
   </div></section>
 
   <section data-page="accounts" class="hidden"><div class="card">
-    <h2 style="margin-top:0">Daftar Akun</h2><div id="accountsBox" class="muted">Memuat…</div>
+    <h2 style="margin-top:0">Daftar Akun</h2><div id="regionBlockedBox"></div><div id="accountsBox" class="muted">Memuat…</div>
   </div></section>
 
   <section data-page="status" class="hidden"><div class="card">
@@ -723,7 +724,32 @@ async function loadStatus(){
     ((s.total??0)===0?'<p class="err">Belum ada akun Muse terhubung — fitur generasi belum bisa jalan sampai admin menambahkan akun di panel admin.</p>':'');
   }catch(e){statusBox.textContent=e.message}
 }
+async function loadRegionBlocked(){
+  try{const d=await api('/api/admin/accounts/region-blocked');
+    const items=d.accounts||[];
+    if(!items.length){regionBlockedBox.innerHTML='';return}
+    regionBlockedBox.innerHTML='<div style="border:1px solid rgba(232,193,90,.55);background:rgba(232,193,90,.08);border-radius:14px;padding:14px 16px;margin-bottom:16px">'
+      +'<h3 style="margin:0 0 6px">⚠️ Saran Hapus Akun (Blokir Region)</h3>'
+      +'<p class="muted" style="margin:0 0 10px">'+items.length+' akun disarankan dihapus karena kena batasan region untuk generate video. Akun ini dilewati untuk video sampai dihapus atau diabaikan.</p>'
+      +items.map(a=>'<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)">'
+        +'<div><b>'+esc(a.label||a.id)+'</b>'+(a.email?' <span class="muted">'+esc(a.email)+'</span>':'')
+        +'<div class="muted" style="font-size:.85em">'+(a.region_blocked_at?new Date(a.region_blocked_at*1000).toLocaleString('id-ID'):'waktu tidak tercatat')+(a.region_blocked_reason?' · '+esc(a.region_blocked_reason):'')+'</div></div>'
+        +'<div style="display:flex;gap:8px"><button onclick="ignoreRegionBlocked(\''+esc(a.id)+'\')">Abaikan</button>'
+        +'<button class="danger" onclick="deleteRegionBlocked(\''+esc(a.id)+'\',\''+esc(a.label||a.id)+'\')">Hapus Akun</button></div></div>').join('')
+      +'</div>';
+  }catch(e){regionBlockedBox.innerHTML=''}
+}
+async function ignoreRegionBlocked(id){
+  try{await api('/api/admin/accounts/'+encodeURIComponent(id)+'/ignore-region-blocked',{method:'POST'});loadAccounts()}
+  catch(e){alert(e.message)}
+}
+async function deleteRegionBlocked(id,label){
+  if(!confirm('Hapus akun "'+label+'" dari pool? Tindakan ini tidak bisa dibatalkan.'))return;
+  try{await api('/api/admin/accounts/'+encodeURIComponent(id),{method:'DELETE'});loadAccounts()}
+  catch(e){alert(e.message)}
+}
 async function loadAccounts(){
+  loadRegionBlocked();
   try{const d=await api('/api/status');
     if(!d.accounts.length){accountsBox.innerHTML='<p class="err">Belum ada akun Muse terhubung. Admin perlu menambahkan akun lewat panel admin.</p>';return}
     accountsBox.innerHTML='<table><tr><th>Label</th><th>Aktif</th><th>Cookie</th><th>Video 24 jam</th></tr>'+

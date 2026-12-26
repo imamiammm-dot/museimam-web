@@ -184,6 +184,76 @@ class Store:
             return bool(include_unowned)
         return int(acc_owner) == int(owner_id)
 
+    # ---------- Blokir region: saran hapus akun ----------
+    @staticmethod
+    def is_region_blocked(acc: dict) -> bool:
+        """Akun kena batasan region: flag permanen, atau data lama yang
+        alasan cooldown-nya mengandung REGION_RESTRICTED (migrasi baca)."""
+        if acc.get("region_blocked_at"):
+            return True
+        return "REGION_RESTRICTED" in (acc.get("video_cooldown_reason") or "")
+
+    @classmethod
+    def region_blocked_info(cls, acc: dict) -> dict | None:
+        if not cls.is_region_blocked(acc):
+            return None
+        reason = (acc.get("region_blocked_reason")
+                  or acc.get("video_cooldown_reason") or "")
+        reason = reason.replace("[REGION_RESTRICTED]", "").strip()
+        return {
+            "id": acc.get("id"),
+            "label": acc.get("label") or acc.get("id"),
+            "email": acc.get("email") or "",
+            "region_blocked_at": acc.get("region_blocked_at") or acc.get("checked_at"),
+            "region_blocked_reason": reason[:200],
+        }
+
+    def mark_region_blocked(self, aid: str, reason: str) -> bool:
+        with _LOCK:
+            now = int(time.time())
+            changed = False
+            for a in self.accounts:
+                if a["id"] == aid:
+                    if not a.get("region_blocked_at"):
+                        a["region_blocked_at"] = now
+                    a["region_blocked_reason"] = (reason or "")[:200]
+                    changed = True
+                    break
+            if changed:
+                _write(self.cfg.accounts_file, self.accounts)
+            return changed
+
+    def clear_region_blocked(self, aid: str) -> bool:
+        """Abaikan saran hapus: bersihkan flag + cooldown region, akun
+        bisa dipilih lagi untuk video."""
+        with _LOCK:
+            changed = False
+            for a in self.accounts:
+                if a["id"] == aid:
+                    a.pop("region_blocked_at", None)
+                    a.pop("region_blocked_reason", None)
+                    if "REGION_RESTRICTED" in (a.get("video_cooldown_reason") or ""):
+                        a["video_cooldown_until"] = 0
+                        a["video_cooldown_reason"] = ""
+                    changed = True
+                    break
+            if changed:
+                _write(self.cfg.accounts_file, self.accounts)
+            return changed
+
+    def list_region_blocked(self, owner_id: int | None = None,
+                            include_unowned: bool = True) -> list[dict]:
+        with _LOCK:
+            out = []
+            for a in self.accounts:
+                if not self.matches_owner(a, owner_id, include_unowned):
+                    continue
+                info = self.region_blocked_info(a)
+                if info:
+                    out.append(info)
+            out.sort(key=lambda x: x.get("region_blocked_at") or 0, reverse=True)
+            return out
+
     def add_account(self, cookies: dict, label: str = "",
                     cookies_exp: dict | None = None,
                     owner_id: int | None = None) -> dict:
@@ -242,6 +312,10 @@ class Store:
                 item["video_cooldown_until"] = v_until if v_until > now else None
                 item["video_cooldown_left"] = max(0, v_until - now)
                 item["video_cooldown_reason"] = (a.get("video_cooldown_reason") or "") if v_until > now else ""
+                _rb = self.region_blocked_info(a)
+                item["region_blocked"] = bool(_rb)
+                item["region_blocked_at"] = _rb["region_blocked_at"] if _rb else None
+                item["region_blocked_reason"] = _rb["region_blocked_reason"] if _rb else ""
                 out.append(item)
             return out
 
@@ -283,9 +357,12 @@ class Store:
                     and a.get("ok") is not False and a["id"] not in excl]
             if not live:
                 return None
-            if any((a.get("video_cooldown_until") or 0) <= now for a in live):
+            ready = [a for a in live if not self.is_region_blocked(a)]
+            if not ready:
+                return None
+            if any((a.get("video_cooldown_until") or 0) <= now for a in ready):
                 return 0
-            return min(int(a.get("video_cooldown_until") or 0) for a in live)
+            return min(int(a.get("video_cooldown_until") or 0) for a in ready)
 
     def has_non_cooling_video_account(self, exclude_ids: set[str] | None = None,
                                       owner_id: int | None = None,
@@ -298,6 +375,7 @@ class Store:
                 and a.get("enabled", True) and a.get("cookies")
                 and a.get("ok") is not False
                 and a["id"] not in excl
+                and not self.is_region_blocked(a)
                 and (a.get("video_cooldown_until") or 0) <= now
                 for a in self.accounts
             )
@@ -312,6 +390,8 @@ class Store:
                     a["video_timestamps"] = vts
                     a["video_cooldown_until"] = 0
                     a["video_cooldown_reason"] = ""
+                    a.pop("region_blocked_at", None)
+                    a.pop("region_blocked_reason", None)
                     a["video_quota_streak"] = 0
                     a["video_timeout_streak"] = 0
                     break
@@ -471,7 +551,9 @@ class Store:
 
             is_video = (kind == "video")
             if is_video:
-                ready = [a for a in live if a.get("ok") is not False and (a.get("video_cooldown_until") or 0) <= now]
+                ready = [a for a in live if a.get("ok") is not False
+                         and not self.is_region_blocked(a)
+                         and (a.get("video_cooldown_until") or 0) <= now]
                 if not ready:
                     return None
                 candidates = ready

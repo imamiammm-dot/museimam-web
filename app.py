@@ -1528,7 +1528,8 @@ def _idle_account_count(kind: str | None = None, owner_id: int | None = None,
                and a.get("enabled", True) and a.get("cookies")
                and a.get("ok") is not False
                and a.get("id") not in busy
-               and (kind != "video" or (a.get("video_cooldown_until") or 0) <= now))
+               and (kind != "video" or (not store.is_region_blocked(a)
+                                        and (a.get("video_cooldown_until") or 0) <= now)))
 
 
 def _hedge_error(errors: list[BaseException]) -> BaseException:
@@ -1781,6 +1782,9 @@ def _record_generation_failure(cur_acc: dict, exc: Exception, kind: str = "video
         return exc
     if _is_region_restricted_error(exc):
         msg = f"[REGION_RESTRICTED] {str(exc)[:180]}"
+        # Tandai permanen sebagai kandidat saran hapus (tidak hilang saat
+        # cooldown selesai); admin yang memutuskan hapus/abaikan.
+        store.mark_region_blocked(cur_acc["id"], str(exc)[:200])
         if kind == "video":
             store.mark_video_cooldown(cur_acc["id"], msg, mode="quota")
         store.mark(cur_acc["id"], True, msg)
@@ -3109,6 +3113,22 @@ async def clear_account_cooldown(aid: str, _=Depends(auth)):
     if not store.get_account(aid):
         raise HTTPException(404, "账号不存在")
     store.clear_video_cooldown(aid)
+    return {"ok": True}
+
+
+@app.get("/admin/accounts/region-blocked")
+def list_region_blocked_accounts(request: Request, _=Depends(auth)):
+    owner_id, include_unowned = _owner_scope(request)
+    items = store.list_region_blocked(owner_id=owner_id,
+                                      include_unowned=include_unowned)
+    return {"accounts": items, "count": len(items)}
+
+
+@app.post("/admin/accounts/{aid}/clear-region-blocked")
+async def clear_account_region_blocked(aid: str, _=Depends(auth)):
+    if not store.get_account(aid):
+        raise HTTPException(404, "账号不存在")
+    store.clear_region_blocked(aid)
     return {"ok": True}
 
 

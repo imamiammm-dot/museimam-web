@@ -1273,6 +1273,25 @@ def server_status(sess: dict = Depends(require_admin)):
     }
 
 
+@app.get("/api/admin/accounts/region-blocked")
+def admin_region_blocked(_: dict = Depends(require_admin)):
+    """Daftar saran hapus: akun kena blokir/batasan region."""
+    return api_call("GET", "/admin/accounts/region-blocked", timeout=20)
+
+
+@app.post("/api/admin/accounts/{account_id}/ignore-region-blocked")
+def admin_ignore_region_blocked(account_id: str,
+                                _: dict = Depends(require_admin)):
+    return api_call("POST",
+                    f"/admin/accounts/{account_id}/clear-region-blocked",
+                    timeout=20)
+
+
+@app.delete("/api/admin/accounts/{account_id}")
+def admin_delete_account(account_id: str, _: dict = Depends(require_admin)):
+    return api_call("DELETE", f"/admin/accounts/{account_id}", timeout=20)
+
+
 def external_proxies() -> dict:
     """Proxy runtime untuk panggilan keluar (service systemd tidak mewarisi
     env proxy dari tool; ensure_up.sh menyegarkan file ini tiap 10 menit)."""
