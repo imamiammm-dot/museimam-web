@@ -78,3 +78,20 @@ def test_video_success_clears_flag():
         st.mark_region_blocked("a1", "region")
         st.record_video_success("a1")
         assert st.list_region_blocked() == []
+
+
+def test_delete_all_region_blocked_isolated():
+    """Logika bulk delete-all: hanya akun berflag/legacy yang terhapus."""
+    with tempfile.TemporaryDirectory() as tmp:
+        st = _store(tmp)
+        st.accounts = [
+            _acc("blokir1"),
+            _acc("legacy", video_cooldown_reason="[REGION_RESTRICTED] x"),
+            _acc("sehat"),
+        ]
+        st.mark_region_blocked("blokir1", "region")
+        items = st.list_region_blocked()
+        deleted = [i["id"] for i in items if st.delete_account(i["id"])]
+        assert sorted(deleted) == ["blokir1", "legacy"], deleted
+        assert [a["id"] for a in st.accounts] == ["sehat"]
+        assert st.list_region_blocked() == []

@@ -729,7 +729,8 @@ async function loadRegionBlocked(){
     const items=d.accounts||[];
     if(!items.length){regionBlockedBox.innerHTML='';return}
     regionBlockedBox.innerHTML='<div style="border:1px solid rgba(232,193,90,.55);background:rgba(232,193,90,.08);border-radius:14px;padding:14px 16px;margin-bottom:16px">'
-      +'<h3 style="margin:0 0 6px">⚠️ Saran Hapus Akun (Blokir Region)</h3>'
+      +'<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><h3 style="margin:0 0 6px">⚠️ Saran Hapus Akun (Blokir Region)</h3>'
+      +'<button class="danger" onclick="deleteAllRegionBlocked('+items.length+')">🗑 Hapus Semua ('+items.length+')</button></div>'
       +'<p class="muted" style="margin:0 0 10px">'+items.length+' akun disarankan dihapus karena kena batasan region untuk generate video. Akun ini dilewati untuk video sampai dihapus atau diabaikan.</p>'
       +items.map(a=>'<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)">'
         +'<div><b>'+esc(a.label||a.id)+'</b>'+(a.email?' <span class="muted">'+esc(a.email)+'</span>':'')
@@ -746,6 +747,13 @@ async function ignoreRegionBlocked(id){
 async function deleteRegionBlocked(id,label){
   if(!confirm('Hapus akun "'+label+'" dari pool? Tindakan ini tidak bisa dibatalkan.'))return;
   try{await api('/api/admin/accounts/'+encodeURIComponent(id),{method:'DELETE'});loadAccounts()}
+  catch(e){alert(e.message)}
+}
+async function deleteAllRegionBlocked(count){
+  if(!confirm('Hapus SEMUA '+count+' akun di daftar saran hapus (blokir region) secara permanen dari pool? Tindakan ini tidak bisa dibatalkan.'))return;
+  try{const d=await api('/api/admin/accounts/region-blocked/delete-all',{method:'POST'});
+    alert('Berhasil menghapus '+(d.deleted_count??0)+' akun.'+((d.failed_count??0)?' Gagal: '+d.failed_count+' akun.':''));
+    loadAccounts()}
   catch(e){alert(e.message)}
 }
 async function loadAccounts(){

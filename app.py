@@ -3124,6 +3124,28 @@ def list_region_blocked_accounts(request: Request, _=Depends(auth)):
     return {"accounts": items, "count": len(items)}
 
 
+@app.post("/admin/accounts/region-blocked/delete-all")
+def delete_all_region_blocked_accounts(request: Request, _=Depends(auth)):
+    """Hapus semua akun di daftar saran hapus (blokir region) sekaligus."""
+    owner_id, include_unowned = _owner_scope(request)
+    items = store.list_region_blocked(owner_id=owner_id,
+                                      include_unowned=include_unowned)
+    deleted, failed = [], []
+    for item in items:
+        aid = item.get("id")
+        try:
+            if store.delete_account(aid):
+                deleted.append(aid)
+                with ACCOUNT_POOL.cond:
+                    _PROXY_TEST_RECEIPTS.pop(aid, None)
+            else:
+                failed.append({"id": aid, "error": "账号不存在"})
+        except Exception as exc:  # noqa: BLE001 - laporkan per akun
+            failed.append({"id": aid, "error": str(exc)[:200]})
+    return {"deleted_count": len(deleted), "deleted": deleted,
+            "failed_count": len(failed), "failed": failed}
+
+
 @app.post("/admin/accounts/{aid}/clear-region-blocked")
 async def clear_account_region_blocked(aid: str, _=Depends(auth)):
     if not store.get_account(aid):

@@ -1279,6 +1279,13 @@ def admin_region_blocked(_: dict = Depends(require_admin)):
     return api_call("GET", "/admin/accounts/region-blocked", timeout=20)
 
 
+@app.post("/api/admin/accounts/region-blocked/delete-all")
+def admin_delete_all_region_blocked(_: dict = Depends(require_admin)):
+    """Hapus semua akun di daftar saran hapus (blokir region) sekaligus."""
+    return api_call("POST", "/admin/accounts/region-blocked/delete-all",
+                    timeout=60)
+
+
 @app.post("/api/admin/accounts/{account_id}/ignore-region-blocked")
 def admin_ignore_region_blocked(account_id: str,
                                 _: dict = Depends(require_admin)):
