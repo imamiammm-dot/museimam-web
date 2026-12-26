@@ -2,6 +2,11 @@
 # Watchdog lokal: cek tiap 30 detik, pulihkan bila ada yang mati.
 # Cron recovery (tiap 2 menit) adalah pengaman bila VM diganti dan
 # proses ini ikut mati; ensure_up.sh menyalakan watchdog ini lagi.
+# Watchdog sengaja hanya cek port, BUKAN egress Proton: cek egress +
+# restart supervisor hanya dilakukan ensure_up.sh (cron 2 menit) di
+# bawah lock, agar tidak ada restart VPN agresif tiap 30 detik saat
+# VPN sedang reconnect (butuh puluhan detik) atau generate berjalan.
+# Port 18081 mati total tetap tertangkap watchdog -> ensure_up.
 BASE=/home/hatch/workspace/repos/yusimmuse2api-bot/deploy-local
 echo $$ > "$BASE/watchdog.pid"
 while true; do

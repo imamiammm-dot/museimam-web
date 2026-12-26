@@ -87,3 +87,4 @@ deploy-local/cloudflared/.cloudflared/
 deploy-local/proxychains.conf
 deploy-local/proton-runtime.ovpn
 deploy-local/*.pid
+deploy-local/*.lock
