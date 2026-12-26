@@ -354,6 +354,7 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
       <select id="sbMode" onchange="sbModeChange()">
         <option value="manual">Tulis Manual (daftar episode)</option>
         <option value="ai">Buat dengan AI (dari premis)</option>
+        <option value="txt">Unggah File TXT (AI menganalisa &amp; menyusun)</option>
       </select>
       <div id="sbManualBox">
         <label>Judul serial</label><input id="sbTitle" placeholder="Judul serial">
@@ -367,12 +368,19 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
         <textarea id="sbPremise" rows="4" placeholder="Ceritakan ide serialmu, AI yang menyusun episode-nya…"></textarea>
         <label>Jumlah episode (2–12)</label><input type="number" id="sbNumEps" value="4" min="2" max="12">
       </div>
+      <div id="sbTxtBox" class="hidden">
+        <label>File storyboard (.txt, maks 1 MB)</label>
+        <input type="file" id="sbTxtFile" accept=".txt,text/plain">
+        <label>Judul proyek (opsional, kosongkan biar AI yang menentukan dari isi file)</label>
+        <input id="sbTxtTitle" placeholder="Judul serial">
+        <p class="muted">Format bebas: boleh naskah cerita, daftar scene/episode, dialog, sinopsis, atau campuran. AI akan menganalisa isinya lalu menyusunnya menjadi episode-episode siap render (maks 30 episode).</p>
+      </div>
       <div class="row">
         <div><label>Durasi per episode (detik)</label><input type="number" id="sbDur" value="10" min="4" max="30"></div>
         <div><label>Rasio</label><select id="sbRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>3:4</option><option>4:3</option><option>21:9</option></select></div>
         <div><label>Transisi AI</label><select id="sbTrans"><option value="new">Adegan Baru</option><option value="lastframe">Frame Terakhir</option><option value="extend">Lanjutkan Video</option></select></div>
       </div>
-      <p><button class="primary" onclick="createStoryboard()">Buat Storyboard</button></p>
+      <p><button class="primary" id="sbCreateBtn" onclick="createStoryboard()">Buat Storyboard</button></p>
       <progress id="sbCreateProg" class="hidden" max="100" value="5"></progress>
       <p id="sbCreateMsg" class="muted"></p>
     </div>
@@ -872,6 +880,8 @@ let sbCurrent=null;
 function sbModeChange(){
   sbManualBox.classList.toggle('hidden',sbMode.value!=='manual');
   sbAiBox.classList.toggle('hidden',sbMode.value!=='ai');
+  sbTxtBox.classList.toggle('hidden',sbMode.value!=='txt');
+  sbCreateBtn.textContent=sbMode.value==='txt'?'Analisa & Susun dengan AI':'Buat Storyboard';
 }
 async function loadStoryboards(){
   try{
@@ -884,7 +894,24 @@ async function loadStoryboards(){
   }catch(e){sbList.textContent=e.message}
 }
 async function createStoryboard(){
-  sbCreateMsg.className='muted';sbCreateMsg.textContent='Membuat storyboard…';
+  sbCreateMsg.className='muted';
+  if(sbMode.value==='txt'){
+    const f=sbTxtFile.files&&sbTxtFile.files[0];
+    if(!f){sbCreateMsg.textContent='Pilih file .txt storyboard dulu.';sbCreateMsg.className='err';return}
+    if(!/\.txt$/i.test(f.name)){sbCreateMsg.textContent='File harus berformat .txt';sbCreateMsg.className='err';return}
+    if(f.size>1024*1024){sbCreateMsg.textContent='File TXT maksimal 1 MB';sbCreateMsg.className='err';return}
+    sbCreateMsg.textContent='Mengunggah file, AI menganalisa dan menyusun storyboard…';
+    const fd=new FormData();
+    fd.append('file',f);fd.append('title',sbTxtTitle.value);
+    fd.append('duration',+sbDur.value||10);fd.append('aspect_ratio',sbRatio.value);
+    fd.append('transition',sbTrans.value);
+    try{
+      const d=await api('/api/storyboard/upload-txt',{method:'POST',body:fd});
+      if(d.id){pollJob(d.id,sbCreateMsg,sbCreateProg,j=>{loadStoryboards();if(j.result&&j.result.storyboard)renderSbDetail(j.result.storyboard)})}
+    }catch(e){sbCreateMsg.textContent=e.message;sbCreateMsg.className='err'}
+    return;
+  }
+  sbCreateMsg.textContent='Membuat storyboard…';
   const body={mode:sbMode.value,title:sbTitle.value,episodes_text:sbEpisodes.value,
     premise:sbPremise.value,num_episodes:+sbNumEps.value||4,duration:+sbDur.value||10,
     aspect_ratio:sbRatio.value,style:sbStyle.value,characters:sbChars.value,transition:sbTrans.value};
@@ -905,14 +932,15 @@ async function deleteStoryboard(id){
 }
 function renderSbDetail(sb){
   sbCurrent=sb;
-  const eps=sb.episodes.map(e=>`<tr><td>${e.num}</td><td><b>${esc(e.title)}</b><br><span class="muted">${esc(e.prompt)}</span>
+  const eps=sb.episodes.map(e=>`<tr><td>${e.num}</td><td><b>${esc(e.title)}</b><br><span class="muted">${esc(e.prompt)}</span>${e.dialog?`<br><span class="muted">💬 ${esc(e.dialog)}</span>`:''}
     ${e.url?`<br><video class="result" controls playsinline preload="metadata" poster="${esc(posterFor(e.url))}" src="${esc(e.url)}"></video><br><a href="${esc(e.url)}" download>Unduh Ep ${e.num}</a>`:''}</td>
     <td>${esc(e.status)}</td>
     <td><button onclick="renderSbEp(${e.num})">Render</button>
     <button onclick="editSbEp(${e.num})">Edit</button></td></tr>`).join('');
   sbDetail.innerHTML=`<div class="card">
     <h3 style="margin-top:0">${esc(sb.title)}</h3>
-    <p class="muted">Gaya: ${esc(sb.style||'-')}<br>Karakter: ${esc(sb.characters||'-')}<br>
+    ${sb.synopsis?`<p class="muted">${esc(sb.synopsis)}</p>`:''}
+    <p class="muted">${sb.source==='txt'?'Sumber: unggahan file TXT · ':''}Gaya: ${esc(sb.style||'-')}<br>Karakter: ${esc(sb.characters||'-')}<br>
     Format: ${sb.duration}d · ${esc(sb.aspect_ratio)} · Foto ref: ${sb.ref_count} · Progres: ${sb.done_count}/${sb.episodes.length} episode</p>
     <div class="row">
       <div><label>Transisi AI</label><select id="sbDTrans">

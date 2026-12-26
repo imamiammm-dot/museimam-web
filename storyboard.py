@@ -18,9 +18,13 @@ import threading
 import time
 import uuid
 
+import logging
+
 import requests
 
 from config import CFG
+
+log = logging.getLogger("storyboard")
 import video_merge
 import video_qc
 
@@ -201,11 +205,15 @@ def _extract_json_block(raw: str) -> dict | None:
         e = text.rfind("}")
         if s != -1 and e > s:
             text = text[s : e + 1]
-    try:
-        obj = json.loads(text)
-        return obj if isinstance(obj, dict) else None
-    except Exception:
-        return None
+    for candidate in (text, re.sub(r",\s*([}\]])", r"\1", text)):
+        try:
+            # strict=False: terima newline/tab literal di dalam string,
+            # yang sering muncul di balasan AI.
+            obj = json.loads(candidate, strict=False)
+            return obj if isinstance(obj, dict) else None
+        except Exception:
+            continue
+    return None
 
 
 def generate_storyboard_via_muse(
@@ -299,6 +307,151 @@ def generate_storyboard_via_muse(
         "transition": "new",
         "ref_images": [],
         "episodes": eps,
+    }
+    return save_storyboard(sb)
+
+
+MAX_TXT_EPISODES = 30
+MAX_TXT_ANALYZE_CHARS = 60000
+
+
+def _chat_reply(api_base: str, headers: dict, sys_prompt: str,
+                user_msg: str, timeout: int) -> str:
+    r = requests.post(
+        f"{api_base.rstrip('/')}/v1/chat/completions",
+        headers=headers,
+        json={
+            "model": "gpt-4o",
+            "messages": [
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": user_msg},
+            ],
+            "stream": False,
+        },
+        timeout=timeout,
+    )
+    if r.status_code >= 400:
+        raise RuntimeError(f"Gagal menganalisa file TXT ({r.status_code}): {r.text[:300]}")
+    return (((r.json().get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
+
+
+def analyze_txt_storyboard(
+    api_base: str,
+    headers: dict,
+    text: str,
+    title_hint: str = "",
+    duration: int = 10,
+    aspect_ratio: str = "16:9",
+    timeout: int = 240,
+) -> dict:
+    """Analisa isi file TXT storyboard bebas menjadi proyek siap render.
+
+    AI menyusun JSON terstruktur (judul, sinopsis, gaya, karakter, episode
+    berurutan dengan prompt visual + dialog). Parsing tahan banting:
+    ekstrak blok JSON, retry 1x dengan instruksi perbaikan bila gagal.
+    """
+    duration = max(4, min(30, int(duration or 10)))
+    source_text = (text or "").strip()
+    truncated = len(source_text) > MAX_TXT_ANALYZE_CHARS
+    analyze_text = source_text[:MAX_TXT_ANALYZE_CHARS]
+
+    sys_prompt = (
+        "Kamu adalah analis naskah, penulis skenario, dan sutradara serial video AI. "
+        "Pengguna mengunggah file TXT berisi storyboard/naskah dalam format bebas "
+        "(bisa daftar scene, naskah dialog, sinopsis, atau campuran). "
+        "Tugasmu: ANALISA isi teks itu lalu SUSUN ULANG menjadi storyboard serial "
+        "video yang runtut dan siap dirender per episode. "
+        "Pertahankan alur, tokoh, dialog penting, dan gaya yang disebut di teks asli; "
+        "jangan mengarang alur baru yang menyimpang. Bila teks sudah membagi scene/episode, "
+        "ikuti pembagian itu; bila belum, bagi menjadi episode/scene yang masuk akal. "
+        f"Maksimal {MAX_TXT_EPISODES} episode. Tiap episode adalah satu klip video "
+        f"berdurasi sekitar {duration} detik, rasio {aspect_ratio}. "
+        "Prompt visual tiap episode harus detail dan siap render: lokasi, aksi, "
+        "ekspresi, gerakan kamera, pencahayaan, dan konsistensi penampilan tokoh. "
+        "Gunakan Bahasa Indonesia sebagai bahasa utama, kecuali teks asli berbahasa lain. "
+        "Balas HANYA JSON valid tanpa penjelasan tambahan dengan struktur:\n"
+        "{\n"
+        '  "title": "Judul Serial Singkat",\n'
+        '  "synopsis": "Sinopsis singkat 1-3 kalimat",\n'
+        '  "style": "Gaya visual tetap (pencahayaan, kamera, tone warna, gaya animasi/realistis)",\n'
+        '  "characters": "Deskripsi fisik & pakaian tokoh utama agar konsisten di semua episode",\n'
+        '  "episodes": [\n'
+        '    {"num": 1, "title": "Judul Ep 1", "prompt": "Deskripsi adegan visual detail siap render", '
+        '"dialog": "Dialog/narasi yang diucapkan di episode ini, kosongkan bila tidak ada", '
+        '"summary": "Ringkasan 1 kalimat", "duration": 10}\n'
+        "  ]\n"
+        "}"
+    )
+    user_msg = (
+        "Analisa dan susun storyboard dari file TXT berikut"
+        + (f' (judul yang diinginkan pengguna: "{title_hint.strip()}")' if title_hint.strip() else "")
+        + ":\n\n--- ISI FILE TXT ---\n" + analyze_text + "\n--- AKHIR FILE TXT ---"
+    )
+    reply = _chat_reply(api_base, headers, sys_prompt, user_msg, timeout)
+    parsed = _extract_json_block(reply)
+    if not parsed or not parsed.get("episodes"):
+        log.warning("Analisa TXT: balasan AI bukan JSON storyboard: %r", reply[:500])
+        # Retry 1x: minta AI memperbaiki balasannya menjadi JSON murni.
+        repair_msg = (
+            "Balasanmu sebelumnya tidak bisa diparsing sebagai JSON storyboard. "
+            "Tulis ulang HANYA sebagai JSON valid persis struktur yang diminta "
+            "(title, synopsis, style, characters, episodes berisi num/title/prompt/dialog/summary/duration), "
+            "tanpa teks lain di luar JSON. Balasan sebelumnya:\n\n" + reply[:12000]
+        )
+        reply = _chat_reply(api_base, headers, sys_prompt, repair_msg, timeout)
+        parsed = _extract_json_block(reply)
+    if not parsed or not parsed.get("episodes"):
+        raise RuntimeError(
+            "AI tidak berhasil menyusun storyboard dari file TXT itu. "
+            "Coba periksa isi file-nya lalu unggah lagi.")
+
+    eps: list[dict] = []
+    for item in parsed.get("episodes") or []:
+        if len(eps) >= MAX_TXT_EPISODES:
+            break
+        if not isinstance(item, dict):
+            continue
+        p = str(item.get("prompt") or "").strip()
+        if not p:
+            continue
+        try:
+            ep_dur = max(4, min(30, int(item.get("duration") or duration)))
+        except (TypeError, ValueError):
+            ep_dur = duration
+        num = len(eps) + 1
+        eps.append(
+            {
+                "num": num,
+                "title": str(item.get("title") or f"Episode {num}").strip()[:80],
+                "prompt": p,
+                "dialog": str(item.get("dialog") or "").strip(),
+                "summary": str(item.get("summary") or p[:140]).strip(),
+                "duration": ep_dur,
+                "status": "pending",
+                "task_id": "",
+                "media_filename": "",
+            }
+        )
+    if not eps:
+        raise RuntimeError(
+            "AI tidak menemukan episode yang bisa disusun dari file TXT itu. "
+            "Coba periksa isi file-nya lalu unggah lagi.")
+
+    sb = {
+        "id": _new_sb_id(),
+        "owner_id": None,
+        "title": (title_hint.strip() or str(parsed.get("title") or "Storyboard dari TXT")).strip()[:80],
+        "synopsis": str(parsed.get("synopsis") or "").strip(),
+        "style": str(parsed.get("style") or "Sinematik, detail tinggi").strip(),
+        "characters": str(parsed.get("characters") or "").strip(),
+        "aspect_ratio": aspect_ratio or "16:9",
+        "duration": duration,
+        "transition": "new",
+        "ref_images": [],
+        "episodes": eps,
+        "source": "txt",
+        "source_text": source_text[:MAX_TXT_ANALYZE_CHARS],
+        "source_truncated": truncated,
     }
     return save_storyboard(sb)
 
@@ -462,7 +615,7 @@ def build_episode_payload(sb: dict, ep_num: int, transition_override: str | None
 
     payload: dict = {
         "model": "muse-video-2.0",
-        "duration": int(sb.get("duration") or 10),
+        "duration": max(4, min(30, int(ep.get("duration") or sb.get("duration") or 10))),
         "aspect_ratio": sb.get("aspect_ratio") or "16:9",
     }
 
@@ -489,6 +642,8 @@ def build_episode_payload(sb: dict, ep_num: int, transition_override: str | None
         ctx_parts.append("Pertahankan konsistensi karakter & visual sesuai @Image1")
 
     ctx_parts.append(f"Adegan Episode {ep_num}: {ep['prompt']}")
+    if str(ep.get("dialog") or "").strip():
+        ctx_parts.append(f"Dialog/narasi yang diucapkan: {str(ep['dialog']).strip()}")
     payload["prompt"] = ". ".join(ctx_parts)
     return payload
 

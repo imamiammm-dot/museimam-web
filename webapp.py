@@ -1723,6 +1723,8 @@ def _public_storyboard(sb: dict) -> dict:
         eps.append({
             "num": e.get("num"), "title": e.get("title"),
             "prompt": e.get("prompt"), "summary": e.get("summary"),
+            "dialog": e.get("dialog") or "",
+            "duration": e.get("duration"),
             "status": e.get("status") or "pending",
             "url": f"/media/{fn}" if fn else None,
         })
@@ -1731,6 +1733,8 @@ def _public_storyboard(sb: dict) -> dict:
         "data", "storyboards", "merged", f"{sb['id']}_full.mp4")
     return {
         "id": sb["id"], "title": sb.get("title"), "style": sb.get("style"),
+        "synopsis": sb.get("synopsis") or "",
+        "source": sb.get("source") or "",
         "characters": sb.get("characters"),
         "aspect_ratio": sb.get("aspect_ratio"), "duration": sb.get("duration"),
         "transition": sb.get("transition") or "new",
@@ -1804,6 +1808,63 @@ def storyboard_create(req: StoryboardCreateIn,
     sb["owner"] = sess.get("u")
     storyboard.save_storyboard(sb)
     return {"storyboard": _public_storyboard(sb)}
+
+
+MAX_TXT_UPLOAD_BYTES = 1 * 1024 * 1024
+
+
+@app.post("/api/storyboard/upload-txt")
+async def storyboard_upload_txt(
+        file: UploadFile = File(...),
+        title: str = Form(""),
+        duration: int = Form(10),
+        aspect_ratio: str = Form("16:9"),
+        transition: str = Form("new"),
+        sess: dict = Depends(require_approved)):
+    """Unggah file .txt storyboard bebas; AI menganalisa & menyusunnya
+    menjadi proyek storyboard siap render milik pengunggah."""
+    import storyboard
+    filename = (file.filename or "").strip()
+    if not filename.lower().endswith(".txt"):
+        raise HTTPException(400, "File harus berformat .txt")
+    content = await _read_upload(file, MAX_TXT_UPLOAD_BYTES, "File TXT")
+    if b"\x00" in content:
+        raise HTTPException(400, "File itu bukan teks biasa (terdeteksi biner). "
+                                 "Unggah file .txt berisi storyboard.")
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = content.decode("latin-1")
+    text = text.strip()
+    if len(text) < 20:
+        raise HTTPException(400, "Isi file TXT terlalu pendek/kosong. "
+                                 "Tulis storyboard, naskah, atau daftar scene dulu.")
+    ensure_account_available()
+    # Judul kosong: AI yang menentukan judul dari isi teks.
+    title_hint = title.strip()
+    truncated_note = (" Teks sangat panjang, yang dianalisa 60.000 karakter pertama."
+                      if len(text) > storyboard.MAX_TXT_ANALYZE_CHARS else "")
+
+    def work(job):
+        _job_update(job, "AI sedang menganalisa file TXT dan menyusun storyboard…", 20)
+        sb = storyboard.analyze_txt_storyboard(
+            API_BASE, api_headers(), text,
+            title_hint=title_hint,
+            duration=max(4, min(30, duration)),
+            aspect_ratio=aspect_ratio or "16:9",
+            timeout=CFG.chat_timeout + 120)
+        if transition in ("new", "lastframe", "extend"):
+            sb["transition"] = transition
+        sb["owner"] = sess.get("u")
+        storyboard.save_storyboard(sb)
+        _job_update(
+            job,
+            f"Storyboard “{sb.get('title')}” siap: {len(sb.get('episodes') or [])} "
+            f"episode tersusun dan siap dirender.{truncated_note}", 100)
+        return {"storyboard": _public_storyboard(sb)}
+
+    return start_job("storyboard_txt", "Analisa Storyboard dari File TXT", work,
+                     owner=sess.get("u"))
 
 
 @app.get("/api/storyboard/{sb_id}")
