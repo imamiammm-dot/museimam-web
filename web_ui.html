@@ -262,6 +262,24 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
 
   <section data-page="video" class="hidden"><div class="card">
     <h2 style="margin-top:0">Buat Video</h2>
+    <label>Cara buat</label><select id="vidMode" onchange="vidModeChange()">
+      <option value="biasa">Biasa (prompt + gambar referensi)</option>
+      <option value="storyboard">Dari Storyboard (unggah TXT / pilih proyek, render di sini)</option></select>
+    <div id="vidSbBox" class="hidden">
+      <p class="muted">Unggah file TXT storyboard, AI menganalisa &amp; menyusun episodenya, lalu render langsung di halaman ini. Atau pilih proyek storyboard yang sudah ada. Proyek tetap tersimpan dan juga tampil di menu Storyboard/Serial.</p>
+      <label>File TXT storyboard</label><input type="file" id="vidSbTxtFile" accept=".txt,text/plain">
+      <label>Judul (opsional, kosong = AI menentukan dari isi)</label><input id="vidSbTxtTitle" placeholder="Judul storyboard">
+      <div class="row"><div><label>Durasi per episode (detik)</label><input type="number" id="vidSbDur" value="10" min="4" max="30"></div>
+      <div><label>Rasio</label><select id="vidSbRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>3:4</option><option>4:3</option><option>21:9</option></select></div></div>
+      <p><button class="primary" onclick="uploadVidSbTxt()">Analisa &amp; Susun dengan AI</button></p>
+      <label>Atau pilih proyek storyboard yang sudah ada</label>
+      <div class="row"><div><select id="vidSbSelect"></select></div>
+      <div><button onclick="openVidSb()">Buka Proyek</button></div></div>
+      <progress id="vidSbProg" class="hidden" max="100" value="5"></progress>
+      <p id="vidSbMsg" class="muted"></p>
+      <div id="vidSbDetail"></div>
+    </div>
+    <div id="vidNormalBox">
     <label>Prompt</label><textarea id="vidPrompt" rows="3" placeholder="Jelaskan video yang mau dibuat…"></textarea>
     <div class="row"><div><label>Durasi (detik, 4–30)</label><input type="number" id="vidDur" value="10" min="4" max="30"></div>
     <div><label>Rasio</label><select id="vidRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>3:4</option><option>4:3</option><option>21:9</option></select></div></div>
@@ -272,6 +290,7 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
     <button onclick="stopTask()">Stop Proses</button></p>
     <progress id="vidProg" class="hidden" max="100" value="5"></progress>
     <p id="vidMsg" class="muted"></p><div id="vidResult"></div>
+    </div>
   </div></section>
 
 
@@ -540,8 +559,13 @@ async function boot(){
     `<button data-menu="${esc(id)}" onclick="showPage('${esc(id)}')"><span class="ic">${icon||'•'}</span>${esc(label)}</button>`).join('');
   showPage('chat'); loadHistory();
 }
+let currentPage='chat';
 function showPage(id){
-  let page=id;
+  let page=id;currentPage=page;
+  if(page!=='storyboard')stopSbPoll();
+  if(page!=='narration')stopNarPoll();
+  if(page!=='video')stopVidSbPoll();
+  if(page==='video'&&document.getElementById('vidMode')&&vidMode.value==='storyboard')loadVidSbList();
   document.querySelectorAll('main section').forEach(s=>s.classList.toggle('hidden',s.dataset.page!==page));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.menu===id));
   if(page==='status')loadStatus();
@@ -875,6 +899,106 @@ function auditHtml(a){
     (rows?`<table><tr><th>No</th><th>Status</th><th>Catatan</th></tr>${rows}</table>`:'');
 }
 
+function statusLabel(st){
+  return {pending:'⏳ Menunggu',rendering:'🎬 Merender…',done:'✅ Selesai',failed:'❌ Gagal'}[st]||st;
+}
+/* ===== Buat Video: mode Dari Storyboard ===== */
+let vidSbCurrent=null, vidSbPollTimer=null;
+function stopVidSbPoll(){if(vidSbPollTimer){clearInterval(vidSbPollTimer);vidSbPollTimer=null}}
+function vidModeChange(){
+  const sb=vidMode.value==='storyboard';
+  vidSbBox.classList.toggle('hidden',!sb);
+  vidNormalBox.classList.toggle('hidden',sb);
+  if(sb)loadVidSbList();else stopVidSbPoll();
+}
+async function loadVidSbList(){
+  try{
+    const d=await api('/api/storyboard');
+    vidSbSelect.innerHTML=d.storyboards.length
+      ? d.storyboards.map(sb=>`<option value="${esc(sb.id)}">${esc(sb.title)} (${sb.done_count}/${sb.episodes.length} ep)</option>`).join('')
+      : '<option value="">Belum ada proyek storyboard</option>';
+    if(vidSbCurrent)vidSbSelect.value=vidSbCurrent.id;
+  }catch(e){vidSbMsg.textContent=e.message;vidSbMsg.className='err'}
+}
+async function openVidSb(){
+  const id=vidSbSelect.value;if(!id)return;
+  try{const d=await api('/api/storyboard/'+id);renderVidSbDetail(d.storyboard)}
+  catch(e){alert(e.message)}
+}
+async function uploadVidSbTxt(){
+  const f=vidSbTxtFile.files&&vidSbTxtFile.files[0];
+  if(!f){vidSbMsg.textContent='Pilih file .txt storyboard dulu.';vidSbMsg.className='err';return}
+  if(!/\.txt$/i.test(f.name)){vidSbMsg.textContent='File harus berformat .txt';vidSbMsg.className='err';return}
+  if(f.size>1024*1024){vidSbMsg.textContent='File TXT maksimal 1 MB';vidSbMsg.className='err';return}
+  vidSbMsg.className='muted';vidSbMsg.textContent='Mengunggah file, AI menganalisa dan menyusun storyboard…';
+  const fd=new FormData();
+  fd.append('file',f);fd.append('title',vidSbTxtTitle.value);
+  fd.append('duration',+vidSbDur.value||10);fd.append('aspect_ratio',vidSbRatio.value);
+  fd.append('transition','new');
+  try{
+    const d=await api('/api/storyboard/upload-txt',{method:'POST',body:fd});
+    if(d.id)pollJob(d.id,vidSbMsg,vidSbProg,j=>{
+      loadVidSbList();
+      if(j.result&&j.result.storyboard)renderVidSbDetail(j.result.storyboard);
+    });
+  }catch(e){vidSbMsg.textContent=e.message;vidSbMsg.className='err'}
+}
+function renderVidSbDetail(sb){
+  vidSbCurrent=sb;sbCurrent=sb;
+  const eps=sb.episodes.map(e=>`<div class="card">
+    <b>Ep ${e.num} · ${esc(e.title)}</b> — ${esc(statusLabel(e.status))}
+    <br><span class="muted">${esc(e.prompt)}</span>
+    ${e.dialog?`<br><span class="muted">💬 ${esc(e.dialog)}</span>`:''}
+    ${e.url?`<br><video class="result" controls playsinline preload="metadata" poster="${esc(posterFor(e.url))}" src="${esc(e.url)}"></video><br><a href="${esc(e.url)}" download>Unduh Ep ${e.num}</a>`:''}
+    <p><button onclick="renderVidSbEp(${e.num})">Render Ep ${e.num}</button></p></div>`).join('');
+  vidSbDetail.innerHTML=`<h3>${esc(sb.title)}</h3>
+    ${sb.synopsis?`<p class="muted">${esc(sb.synopsis)}</p>`:''}
+    <p><button class="primary" onclick="renderVidSbEp(0)">Render Semua Episode</button>
+    <button onclick="stopJob()">Stop</button></p>
+    ${sbRenderBanner(sb)}
+    ${eps}
+    <h4>Gabung Jadi 1 Video</h4>
+    <p><button class="primary" onclick="mergeVidSb(false)">Gabung Jadi 1 Video</button>
+    <button onclick="mergeVidSb(true)">Gabung Paksa</button></p>
+    ${sb.merged_url?`<video class="result" controls playsinline preload="metadata" poster="${esc(posterFor(sb.merged_url))}" src="${esc(sb.merged_url)}"></video><p><a href="${esc(sb.merged_url)}" download>Unduh Video Gabungan</a></p>`:''}`;
+  scheduleVidSbPoll(sb);
+}
+function scheduleVidSbPoll(sb){
+  stopVidSbPoll();
+  const busy=sb.episodes.some(e=>e.status==='rendering')||!!sbRenderJobId;
+  if(!busy||currentPage!=='video')return;
+  const id=sb.id;
+  vidSbPollTimer=setInterval(async()=>{
+    if(currentPage!=='video'||!vidSbCurrent||vidSbCurrent.id!==id){stopVidSbPoll();return}
+    try{
+      if(sbRenderJobId){try{const j=await api('/api/jobs/'+sbRenderJobId);
+        if(['completed','failed','cancelled'].includes(j.status))sbRenderJobId=null;}catch(e){sbRenderJobId=null}}
+      const d=await api('/api/storyboard/'+id);
+      if(!vidSbCurrent||vidSbCurrent.id!==id||currentPage!=='video')return;
+      renderVidSbDetail(d.storyboard);
+    }catch(e){/* abaikan, coba lagi tick berikutnya */}
+  },5000);
+}
+async function renderVidSbEp(num){
+  try{
+    const d=await api(`/api/storyboard/${vidSbCurrent.id}/render?ep_num=${num}`,{method:'POST'});
+    sbRenderJobId=d.id;
+    pollJob(d.id,vidSbMsg,vidSbProg,j=>{sbRenderJobId=null;loadVidSbList();
+      api('/api/storyboard/'+vidSbCurrent.id).then(x=>renderVidSbDetail(x.storyboard)).catch(()=>{})});
+    const fresh=await api('/api/storyboard/'+vidSbCurrent.id);
+    renderVidSbDetail(fresh.storyboard);
+  }catch(e){vidSbMsg.textContent=e.message;vidSbMsg.className='err'}
+}
+async function mergeVidSb(force){
+  try{
+    const d=await api(`/api/storyboard/${vidSbCurrent.id}/merge?force=${force}`,{method:'POST'});
+    pollJob(d.id,vidSbMsg,vidSbProg,j=>{
+      api('/api/storyboard/'+vidSbCurrent.id).then(x=>renderVidSbDetail(x.storyboard)).catch(()=>{});
+      loadVidSbList();
+    });
+  }catch(e){alert(e.message)}
+}
+
 /* ===== Storyboard ===== */
 let sbCurrent=null;
 function sbModeChange(){
@@ -927,14 +1051,59 @@ async function openStoryboard(id){
 }
 async function deleteStoryboard(id){
   if(!confirm('Hapus storyboard ini beserta foto referensinya?'))return;
-  try{await api('/api/storyboard/'+id,{method:'DELETE'});sbDetail.innerHTML='';loadStoryboards()}
+  try{await api('/api/storyboard/'+id,{method:'DELETE'});stopSbPoll();sbRenderJobId=null;sbDetail.innerHTML='';loadStoryboards()}
   catch(e){alert(e.message)}
 }
-function renderSbDetail(sb){
+
+let sbPollTimer=null, sbRenderJobId=null;
+function stopSbPoll(){if(sbPollTimer){clearInterval(sbPollTimer);sbPollTimer=null}}
+function sbRenderBanner(sb){
+  const total=sb.episodes.length, done=sb.done_count;
+  const rendering=sb.episodes.filter(e=>e.status==='rendering');
+  const failed=sb.episodes.filter(e=>e.status==='failed').length;
+  if(rendering.length||sbRenderJobId){
+    const cur=rendering.length?rendering[0].num:Math.min(done+1,total);
+    return `<div class="card" style="border-color:var(--lime,#a3e635)"><b>⏳ Sedang merender episode ${cur} dari ${total}…</b>
+      <progress max="${total}" value="${done}" style="width:100%"></progress>
+      <span class="muted">${done}/${total} episode selesai. Status di bawah diperbarui otomatis tiap 5 detik — begitu episode selesai, thumbnail, pemutar video, dan tombol Unduh langsung muncul di baris episode itu. Boleh tinggalkan halaman ini, proses tetap jalan di server.</span></div>`;
+  }
+  if(total&&done===total)return `<div class="card"><b>✅ Semua ${total} episode selesai dirender.</b>
+    <span class="muted">Hasilnya ada di tiap baris episode di bawah (thumbnail + pemutar + Unduh), atau klik Gabung Jadi 1 Video di bagian bawah.</span></div>`;
+  if(done>0)return `<div class="card"><b>${done}/${total} episode selesai.</b>
+    <span class="muted">Hasil yang sudah jadi ada di baris episodenya di bawah.${failed?` ${failed} episode gagal, klik Render untuk mencoba lagi.`:''}</span></div>`;
+  return '';
+}
+function scheduleSbPoll(sb){
+  stopSbPoll();
+  const busy=sb.episodes.some(e=>e.status==='rendering')||!!sbRenderJobId;
+  if(!busy||currentPage!=='storyboard')return;
+  const id=sb.id;
+  sbPollTimer=setInterval(async()=>{
+    if(currentPage!=='storyboard'||!sbCurrent||sbCurrent.id!==id){stopSbPoll();return}
+    /* jangan timpa isian user: file ref terpilih / sedang mengetik episode baru */
+    const ref=document.getElementById('sbRefFile');
+    if(ref&&ref.files&&ref.files.length)return;
+    try{
+      if(sbRenderJobId){try{const j=await api('/api/jobs/'+sbRenderJobId);
+        if(['completed','failed','cancelled'].includes(j.status))sbRenderJobId=null;}catch(e){sbRenderJobId=null}}
+      const d=await api('/api/storyboard/'+id);
+      if(!sbCurrent||sbCurrent.id!==id||currentPage!=='storyboard')return;
+      renderSbDetail(d.storyboard,{silent:true});
+    }catch(e){/* abaikan, coba lagi tick berikutnya */}
+  },5000);
+}
+function renderSbDetail(sb,opts){
+  opts=opts||{};
+  const keep=opts.silent?{
+    newEp:(document.getElementById('sbNewEp')||{}).value||'',
+    trans:(document.getElementById('sbDTrans')||{}).value,
+    editTrans:(document.getElementById('sbDEditTrans')||{}).value,
+    speech:(document.getElementById('sbDSpeech')||{}).value,
+    scrollY:window.scrollY}:null;
   sbCurrent=sb;
   const eps=sb.episodes.map(e=>`<tr><td>${e.num}</td><td><b>${esc(e.title)}</b><br><span class="muted">${esc(e.prompt)}</span>${e.dialog?`<br><span class="muted">💬 ${esc(e.dialog)}</span>`:''}
     ${e.url?`<br><video class="result" controls playsinline preload="metadata" poster="${esc(posterFor(e.url))}" src="${esc(e.url)}"></video><br><a href="${esc(e.url)}" download>Unduh Ep ${e.num}</a>`:''}</td>
-    <td>${esc(e.status)}</td>
+    <td>${esc(statusLabel(e.status))}</td>
     <td><button onclick="renderSbEp(${e.num})">Render</button>
     <button onclick="editSbEp(${e.num})">Edit</button></td></tr>`).join('');
   sbDetail.innerHTML=`<div class="card">
@@ -958,6 +1127,7 @@ function renderSbDetail(sb){
     <p><button onclick="saveSbMeta()">Simpan Pengaturan</button>
     <button class="primary" onclick="renderSbEp(0)">Render Semua Sisa</button>
     <button onclick="stopJob()">Stop</button></p>
+    ${sbRenderBanner(sb)}
     <table><tr><th>Ep</th><th>Judul &amp; Prompt</th><th>Status</th><th>Aksi</th></tr>${eps}</table>
     <h4>Tambah Episode</h4>
     <label>Prompt manual / arahan AI</label><textarea id="sbNewEp" rows="2" placeholder="Isi prompt untuk manual, atau arahan untuk AI melanjutkan"></textarea>
@@ -975,7 +1145,14 @@ function renderSbDetail(sb){
     <progress id="sbProg" class="hidden" max="100" value="5"></progress>
     <p id="sbMsg" class="muted"></p><div id="sbAuditBox"></div>
   </div>`;
-  sbDetail.scrollIntoView({behavior:'smooth'});
+  if(keep){
+    const ne=document.getElementById('sbNewEp');if(ne)ne.value=keep.newEp;
+    if(keep.trans)sbDTrans.value=keep.trans;
+    if(keep.editTrans)sbDEditTrans.value=keep.editTrans;
+    if(keep.speech!==undefined)sbDSpeech.value=keep.speech;
+    window.scrollTo(0,keep.scrollY);
+  }else sbDetail.scrollIntoView({behavior:'smooth'});
+  scheduleSbPoll(sb);
 }
 async function saveSbMeta(){
   try{
@@ -1015,7 +1192,10 @@ async function clearSbRef(){
 async function renderSbEp(num){
   try{
     const d=await api(`/api/storyboard/${sbCurrent.id}/render?ep_num=${num}`,{method:'POST'});
-    pollJob(d.id,sbMsg,sbProg,j=>{loadStoryboards();openStoryboard(sbCurrent.id)});
+    sbRenderJobId=d.id;
+    pollJob(d.id,sbMsg,sbProg,j=>{sbRenderJobId=null;loadStoryboards();openStoryboard(sbCurrent.id)});
+    const fresh=await api('/api/storyboard/'+sbCurrent.id);
+    renderSbDetail(fresh.storyboard,{silent:true});
   }catch(e){sbMsg.textContent=e.message;sbMsg.className='err'}
 }
 async function auditSb(){
@@ -1063,17 +1243,63 @@ async function openNarration(id){
 }
 async function deleteNarration(id){
   if(!confirm('Hapus proyek narasi ini beserta audionya?'))return;
-  try{await api('/api/narration/'+id,{method:'DELETE'});narDetail.innerHTML='';loadNarrations()}
+  try{await api('/api/narration/'+id,{method:'DELETE'});stopNarPoll();narRenderJobId=null;narDetail.innerHTML='';loadNarrations()}
   catch(e){alert(e.message)}
 }
-function renderNarDetail(p){
+
+let narPollTimer=null, narRenderJobId=null;
+function stopNarPoll(){if(narPollTimer){clearInterval(narPollTimer);narPollTimer=null}}
+function narRenderBanner(p){
+  const total=p.segments.length, done=p.done_count;
+  const rendering=p.segments.filter(s=>s.status==='rendering');
+  const failed=p.segments.filter(s=>s.status==='failed').length;
+  if(rendering.length||narRenderJobId){
+    const cur=rendering.length?rendering[0].num:Math.min(done+1,total);
+    return `<div class="card" style="border-color:var(--lime,#a3e635)"><b>⏳ Sedang merender segmen ${cur} dari ${total}…</b>
+      <progress max="${total}" value="${done}" style="width:100%"></progress>
+      <span class="muted">${done}/${total} segmen selesai. Status di bawah diperbarui otomatis tiap 5 detik — begitu segmen selesai, thumbnail, pemutar video, dan tombol Unduh langsung muncul di baris segmen itu. Boleh tinggalkan halaman ini, proses tetap jalan di server.</span></div>`;
+  }
+  if(total&&done===total)return `<div class="card"><b>✅ Semua ${total} segmen selesai dirender.</b>
+    <span class="muted">Hasilnya ada di tiap baris segmen di bawah (thumbnail + pemutar + Unduh), atau klik Gabung Jadi Film Utuh di bagian bawah.</span></div>`;
+  if(done>0)return `<div class="card"><b>${done}/${total} segmen selesai.</b>
+    <span class="muted">Hasil yang sudah jadi ada di baris segmennya di bawah.${failed?` ${failed} segmen gagal, klik Render untuk mencoba lagi.`:''}</span></div>`;
+  return '';
+}
+function scheduleNarPoll(p){
+  stopNarPoll();
+  const busy=p.segments.some(s=>s.status==='rendering')||!!narRenderJobId;
+  if(!busy||currentPage!=='narration')return;
+  const id=p.id;
+  narPollTimer=setInterval(async()=>{
+    if(currentPage!=='narration'||!narCurrent||narCurrent.id!==id){stopNarPoll();return}
+    const ref=document.getElementById('narRefFile');
+    if(ref&&ref.files&&ref.files.length)return;
+    try{
+      if(narRenderJobId){try{const j=await api('/api/jobs/'+narRenderJobId);
+        if(['completed','failed','cancelled'].includes(j.status))narRenderJobId=null;}catch(e){narRenderJobId=null}}
+      const d=await api('/api/narration/'+id);
+      if(!narCurrent||narCurrent.id!==id||currentPage!=='narration')return;
+      renderNarDetail(d.project,{silent:true});
+    }catch(e){/* abaikan, coba lagi tick berikutnya */}
+  },5000);
+}
+function renderNarDetail(p,opts){
+  opts=opts||{};
+  const keep=opts.silent?{
+    insAfter:(document.getElementById('narInsAfter')||{}).value,
+    insDur:(document.getElementById('narInsDur')||{}).value,
+    insTitle:(document.getElementById('narInsTitle')||{}).value||'',
+    insPrompt:(document.getElementById('narInsPrompt')||{}).value||'',
+    editTrans:(document.getElementById('narDEditTrans')||{}).value,
+    speech:(document.getElementById('narDSpeech')||{}).value,
+    scrollY:window.scrollY}:null;
   narCurrent=p;
   const segs=p.segments.map(s=>`<tr><td>${s.num}</td>
     <td>${s.kind==='narration'?'🎙':'🎭'} <b>${esc(s.title)}</b> (${Math.round(s.duration||0)}d)
     ${s.transcript?`<br><span class="muted">“${esc(s.transcript)}”</span>`:''}
     <br><span class="muted">${esc(s.prompt)}</span>
     ${s.url?`<br><video class="result" controls playsinline preload="metadata" poster="${esc(posterFor(s.url))}" src="${esc(s.url)}"></video><br><a href="${esc(s.url)}" download>Unduh Segmen ${s.num}</a>`:''}</td>
-    <td>${esc(s.status)}</td>
+    <td>${esc(statusLabel(s.status))}</td>
     <td><button onclick="renderNarSeg(${s.num})">Render</button>
     <button onclick="editNarSeg(${s.num})">Edit</button>
     ${s.kind==='insert'?`<button onclick="deleteNarSeg(${s.num})">Hapus</button>`:''}</td></tr>`).join('');
@@ -1094,6 +1320,7 @@ function renderNarDetail(p){
     <p><button onclick="saveNarMeta()">Simpan Pengaturan</button>
     <button class="primary" onclick="renderNarSeg(0)">Render Semua Sisa</button>
     <button onclick="stopJob()">Stop</button></p>
+    ${narRenderBanner(p)}
     <table><tr><th>No</th><th>Segmen</th><th>Status</th><th>Aksi</th></tr>${segs}</table>
     <h4>Sisipkan Kisah</h4>
     <div class="row">
@@ -1115,7 +1342,15 @@ function renderNarDetail(p){
     <progress id="narProg" class="hidden" max="100" value="5"></progress>
     <p id="narMsg" class="muted"></p><div id="narAuditBox"></div>
   </div>`;
-  narDetail.scrollIntoView({behavior:'smooth'});
+  if(keep){
+    if(keep.insAfter!==undefined)narInsAfter.value=keep.insAfter;
+    if(keep.insDur!==undefined)narInsDur.value=keep.insDur;
+    narInsTitle.value=keep.insTitle;narInsPrompt.value=keep.insPrompt;
+    if(keep.editTrans)narDEditTrans.value=keep.editTrans;
+    if(keep.speech!==undefined)narDSpeech.value=keep.speech;
+    window.scrollTo(0,keep.scrollY);
+  }else narDetail.scrollIntoView({behavior:'smooth'});
+  scheduleNarPoll(p);
 }
 async function saveNarMeta(){
   try{
@@ -1158,7 +1393,10 @@ async function clearNarRef(){
 async function renderNarSeg(num){
   try{
     const d=await api(`/api/narration/${narCurrent.id}/render?seg_num=${num}`,{method:'POST'});
-    pollJob(d.id,narMsg,narProg,j=>{loadNarrations();openNarration(narCurrent.id)});
+    narRenderJobId=d.id;
+    pollJob(d.id,narMsg,narProg,j=>{narRenderJobId=null;loadNarrations();openNarration(narCurrent.id)});
+    const fresh=await api('/api/narration/'+narCurrent.id);
+    renderNarDetail(fresh.project,{silent:true});
   }catch(e){narMsg.textContent=e.message;narMsg.className='err'}
 }
 async function auditNar(){
