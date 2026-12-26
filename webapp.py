@@ -46,6 +46,7 @@ API_BASE = os.environ.get("MUSE2API_LOCAL_URL", f"http://127.0.0.1:{CFG.port}").
 SESSION_COOKIE = "museimam_session"
 SESSION_TTL = 7 * 24 * 3600
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_REFERENCE_FILES = 5  # gambar referensi per generate (engine sanggup 10)
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 DURATION_PRESETS = {
     "1_jam": 3600,
@@ -469,10 +470,30 @@ async def read_reference_image(upload: UploadFile | None) -> str | None:
         raise HTTPException(400, "File referensi harus gambar JPG/PNG/WebP/GIF")
     content = await upload.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(400, "Gambar referensi maksimal 10 MB")
+        raise HTTPException(400, "Gambar referensi maksimal 10 MB per gambar")
     if not content:
         return None
     return f"data:{ctype};base64,{base64.b64encode(content).decode()}"
+
+
+async def read_reference_images(
+        uploads: list[UploadFile] | None,
+        legacy: UploadFile | None = None) -> list[str]:
+    """Baca beberapa gambar referensi (field `images`, field lama `image`
+    tetap diterima). Urutan dipertahankan sesuai urutan unggah."""
+    files = [u for u in (uploads or []) if u is not None and u.filename]
+    if legacy is not None and legacy.filename:
+        files.append(legacy)
+    if len(files) > MAX_REFERENCE_FILES:
+        raise HTTPException(
+            400, f"Gambar referensi maksimal {MAX_REFERENCE_FILES} gambar "
+                 f"(kamu memilih {len(files)})")
+    refs = []
+    for upload in files:
+        ref = await read_reference_image(upload)
+        if ref:
+            refs.append(ref)
+    return refs
 
 
 # --------------------------------------------------------------------------
@@ -1005,17 +1026,18 @@ def delete_history(history_id: str, sess: dict = Depends(require_approved)):
 @app.post("/api/image")
 async def create_image(prompt: str = Form(...),
                        aspect_ratio: str = Form(""),
+                       images: list[UploadFile] = File(default=[]),
                        image: UploadFile | None = File(None),
                        sess: dict = Depends(require_approved)):
     if not prompt.strip():
         raise HTTPException(400, "Prompt kosong")
     ensure_account_available()
-    ref = await read_reference_image(image)
+    refs = await read_reference_images(images, image)
     payload = {"prompt": prompt.strip(), "model": "muse-image"}
     if aspect_ratio:
         payload["aspect_ratio"] = aspect_ratio
-    if ref:
-        payload["images"] = [ref]
+    if refs:
+        payload["images"] = refs
     data = api_call("POST", "/v1/images/tasks", timeout=60, json=payload)
     history_record_start(sess["u"], "image", prompt,
                          data.get("task_id") or data.get("id"))
@@ -1047,17 +1069,18 @@ def image_status(task_id: str, sess: dict = Depends(require_approved)):
 async def create_video(prompt: str = Form(...),
                        duration: int = Form(10),
                        aspect_ratio: str = Form("9:16"),
+                       images: list[UploadFile] = File(default=[]),
                        image: UploadFile | None = File(None),
                        sess: dict = Depends(require_approved)):
     if not prompt.strip():
         raise HTTPException(400, "Prompt kosong")
     duration = max(4, min(30, int(duration)))
     ensure_account_available()
-    ref = await read_reference_image(image)
+    refs = await read_reference_images(images, image)
     payload = {"prompt": prompt.strip(), "model": "muse-video",
                "duration": duration, "aspect_ratio": aspect_ratio or "9:16"}
-    if ref:
-        payload["images"] = [ref]
+    if refs:
+        payload["images"] = refs
     data = api_call("POST", "/v1/videos", timeout=60, json=payload)
     history_record_start(sess["u"], "video", prompt,
                          data.get("task_id") or data.get("id"))

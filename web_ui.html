@@ -86,6 +86,14 @@ td,th{padding:11px 9px;border-bottom:1px solid var(--line);text-align:left;verti
 th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 tr:hover td{background:rgba(246,242,231,.025)}
 img.result,video.result{max-width:100%;border-radius:18px;margin-top:14px;box-shadow:0 24px 50px -20px rgba(0,0,0,.8);border:1px solid var(--line)}
+.refThumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.refThumbs:empty{display:none}
+.refThumb{position:relative;width:76px;height:76px;border-radius:14px;overflow:hidden;border:1px solid rgba(163,230,53,.4);box-shadow:0 10px 24px -12px rgba(0,0,0,.85);animation:fadeIn .3s both}
+.refThumb img{width:100%;height:100%;object-fit:cover;display:block}
+.refThumb .rm{position:absolute;top:4px;right:4px;width:24px;height:24px;padding:0;border-radius:50%;border:1px solid rgba(246,242,231,.35);background:rgba(4,11,7,.78);color:#fff;font-size:14px;line-height:1;display:grid;place-items:center}
+.refThumb .rm:hover{background:rgba(240,138,107,.85);transform:none}
+.refThumb .no{position:absolute;left:4px;bottom:4px;font-size:10px;font-weight:700;color:var(--ink);background:var(--grad);border-radius:99px;padding:1px 7px}
+.refCount{font-size:12.5px;color:var(--muted);margin-top:8px}
 progress{width:100%;height:10px;appearance:none;-webkit-appearance:none;border:0;border-radius:99px;overflow:hidden;background:rgba(246,242,231,.09);margin:10px 0}
 progress::-webkit-progress-bar{background:rgba(246,242,231,.09)}
 progress::-webkit-progress-value{background:var(--grad);border-radius:99px;transition:width .5s}
@@ -242,7 +250,8 @@ progress{accent-color:#a3e635}
     <h2 style="margin-top:0">Buat Gambar</h2>
     <label>Prompt</label><textarea id="imgPrompt" rows="3" placeholder="Jelaskan gambar yang mau dibuat…"></textarea>
     <label>Rasio</label><select id="imgRatio"><option value="">Otomatis</option><option>1:1</option><option>9:16</option><option>16:9</option><option>3:4</option><option>4:3</option></select>
-    <label>Gambar referensi (opsional, maks 10 MB)</label><input type="file" id="imgFile" accept="image/jpeg,image/png,image/webp,image/gif">
+    <label>Gambar referensi (opsional, bisa beberapa, maks 5 gambar, tiap gambar maks 10 MB)</label><input type="file" id="imgFile" accept="image/jpeg,image/png,image/webp,image/gif" multiple onchange="addRefFiles('img')">
+    <div id="imgThumbs" class="refThumbs"></div><p id="imgRefCount" class="refCount"></p>
     <p><button class="primary" onclick="makeImage()">Buat Gambar</button>
     <button onclick="stopTask()">Stop Proses</button></p>
     <progress id="imgProg" class="hidden" max="100" value="5"></progress>
@@ -254,7 +263,8 @@ progress{accent-color:#a3e635}
     <label>Prompt</label><textarea id="vidPrompt" rows="3" placeholder="Jelaskan video yang mau dibuat…"></textarea>
     <div class="row"><div><label>Durasi (detik, 4–30)</label><input type="number" id="vidDur" value="10" min="4" max="30"></div>
     <div><label>Rasio</label><select id="vidRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>3:4</option><option>4:3</option><option>21:9</option></select></div></div>
-    <label>Gambar referensi (opsional, maks 10 MB)</label><input type="file" id="vidFile" accept="image/jpeg,image/png,image/webp,image/gif">
+    <label>Gambar referensi (opsional, bisa beberapa, maks 5 gambar, tiap gambar maks 10 MB)</label><input type="file" id="vidFile" accept="image/jpeg,image/png,image/webp,image/gif" multiple onchange="addRefFiles('vid')">
+    <div id="vidThumbs" class="refThumbs"></div><p id="vidRefCount" class="refCount"></p>
     <p><button class="primary" onclick="makeVideo()">Buat Video</button>
     <button onclick="stopTask()">Stop Proses</button></p>
     <progress id="vidProg" class="hidden" max="100" value="5"></progress>
@@ -319,7 +329,7 @@ progress{accent-color:#a3e635}
     <ol>
       <li>Masukkan kode akses 12 digit dari admin untuk membuka web ini. Sisa waktu aktif terlihat di menu Billing &amp; Akses. Durasi terjeda saat kamu keluar atau 10 menit tidak ada aktivitas, dan kode yang sama bisa dipakai masuk lagi.</li>
       <li><b>Chat AI</b>: ngobrol bebas dengan AI, riwayat tersimpan per akun. Reset Chat menghapus riwayat.</li>
-      <li><b>Buat Gambar / Video</b>: isi prompt, boleh lampirkan gambar referensi, lalu tunggu prosesnya. Tombol Stop Proses membatalkan tugas yang sedang jalan. Hasilnya tersimpan di menu <b>Riwayat Hasil</b> dan bisa diunduh kapan saja, tidak hilang saat refresh.</li>
+      <li><b>Buat Gambar / Video</b>: isi prompt, boleh lampirkan beberapa gambar referensi (maks 5), lalu tunggu prosesnya. Tombol Stop Proses membatalkan tugas yang sedang jalan. Hasilnya tersimpan di menu <b>Riwayat Hasil</b> dan bisa diunduh kapan saja, tidak hilang saat refresh.</li>
       <li><b>Buat Email Baru</b>: membuat alamat email sementara.</li>
       <li><b>Storyboard / Serial</b>: buat manual atau dengan AI, render episode, audit QC, lalu gabung jadi satu video.</li>
       <li><b>Studio Narasi</b>: upload audio narasi, transkrip otomatis, render segmen + Sisipan Kisah, lalu gabung.</li>
@@ -617,10 +627,44 @@ async function deleteHistoryItem(id){
   catch(e){alert(e.message)}
 }
 
+/* Gambar referensi multi (maks 5, tiap gambar maks 10 MB) */
+const REF_MAX=5,REF_MAX_BYTES=10*1024*1024;
+const refFiles={img:[],vid:[]};
+function refEls(kind){return kind==='img'
+  ?{input:imgFile,thumbs:imgThumbs,count:imgRefCount,msg:imgMsg}
+  :{input:vidFile,thumbs:vidThumbs,count:vidRefCount,msg:vidMsg}}
+function renderRefThumbs(kind){
+  const e=refEls(kind),list=refFiles[kind];
+  e.thumbs.innerHTML=list.map((f,i)=>
+    `<div class="refThumb"><img src="${f.url}" alt="Referensi ${i+1}"><span class="no">${i+1}</span>`+
+    `<button type="button" class="rm" title="Hapus gambar ini" onclick="removeRefFile('${kind}',${i})">×</button></div>`).join('');
+  e.count.textContent=list.length
+    ?`${list.length} dari maks ${REF_MAX} gambar referensi terpilih. Bisa tambah lagi lewat tombol pilih file di atas.`
+    :'';
+}
+function addRefFiles(kind){
+  const e=refEls(kind),list=refFiles[kind];
+  for(const f of e.input.files){
+    if(list.length>=REF_MAX){e.msg.className='err';e.msg.textContent=`Gambar referensi maksimal ${REF_MAX} gambar.`;break}
+    if(!/^image\/(jpeg|png|webp|gif)$/.test(f.type)){e.msg.className='err';e.msg.textContent='File referensi harus gambar JPG/PNG/WebP/GIF: '+f.name;continue}
+    if(f.size>REF_MAX_BYTES){e.msg.className='err';e.msg.textContent='Gambar referensi maksimal 10 MB per gambar: '+f.name;continue}
+    list.push({file:f,url:URL.createObjectURL(f)});
+  }
+  e.input.value=''; /* kosongkan agar file yang sama bisa dipilih lagi / tambah lagi */
+  renderRefThumbs(kind);
+}
+function removeRefFile(kind,i){
+  const gone=refFiles[kind].splice(i,1)[0];
+  if(gone)URL.revokeObjectURL(gone.url);
+  renderRefThumbs(kind);
+}
+function appendRefFiles(fd,kind){
+  for(const f of refFiles[kind])fd.append('images',f.file);
+}
 async function makeImage(){
   imgMsg.className='muted';imgMsg.textContent='Mengirim tugas…';imgResult.innerHTML='';
   const fd=new FormData();fd.append('prompt',imgPrompt.value);fd.append('aspect_ratio',imgRatio.value);
-  if(imgFile.files[0])fd.append('image',imgFile.files[0]);
+  appendRefFiles(fd,'img');
   try{const d=await api('/api/image',{method:'POST',body:fd});
     pollTask('image',d.task_id,imgMsg,imgProg,imgResult);
   }catch(e){imgMsg.textContent=e.message;imgMsg.className='err'}
@@ -628,7 +672,7 @@ async function makeImage(){
 async function makeVideo(){
   vidMsg.className='muted';vidMsg.textContent='Mengirim tugas…';vidResult.innerHTML='';
   const fd=new FormData();fd.append('prompt',vidPrompt.value);fd.append('duration',vidDur.value);fd.append('aspect_ratio',vidRatio.value);
-  if(vidFile.files[0])fd.append('image',vidFile.files[0]);
+  appendRefFiles(fd,'vid');
   try{const d=await api('/api/video',{method:'POST',body:fd});
     pollTask('video',d.task_id,vidMsg,vidProg,vidResult);
   }catch(e){vidMsg.textContent=e.message;vidMsg.className='err'}
