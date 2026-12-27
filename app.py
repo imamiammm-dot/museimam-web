@@ -69,6 +69,7 @@ from generation_timing import QueuePolicy, QueueSettings, TaskTiming
 from proxy import normalize_server, request_proxy_context, split_proxy_url
 from thumbnails import (VIDEO_FORMATS, ThumbnailUnavailable, clear_thumbnail,
                         source_version, video_thumbnail)
+import video_qc
 
 import sys
 log = logging.getLogger("muse2api")
@@ -136,6 +137,10 @@ def _seed_overload_from_tasks(tasks, now: float | None = None):
 
 class MuseCancelledError(MuseGenerationError):
     """The parallel attempt was stopped because the other one already delivered."""
+
+
+class MuseSlideVideoError(MuseGenerationError):
+    """Hasil video terdeteksi cuma gambar slide/diam (dugaan blokir region)."""
 log.setLevel(logging.INFO)
 if not log.handlers:
     _h = logging.StreamHandler(sys.stdout)
@@ -1619,7 +1624,9 @@ _REGION_RESTRICTED_RE = re.compile(
     r"(?:country|region)[^\n]{0,40}(?:not\s+(?:available|supported)|unavailable)|"
     r"(?:not\s+(?:available|supported)|unavailable)[^\n]{0,40}(?:country|region)|"
     r"(?:negara|wilayah)[^\n]{0,60}(?:tidak|belum)\s*(?:didukung|tersedia)|"
-    r"(?:tidak|belum)\s*(?:didukung|tersedia)[^\n]{0,40}(?:di\s+)?(?:negara|wilayah)",
+    r"(?:tidak|belum)\s*(?:didukung|tersedia)[^\n]{0,60}(?:negara|wilayah)|"
+    r"(?:generasi video|fitur video|kanal video)[^\n]{0,80}(?:tidak|belum)\s*tersedia[^\n]{0,60}(?:akun|wilayah|negara|region)|"
+    r"video generation[^\n]{0,60}not\s+available[^\n]{0,60}(?:account|region|country)",
     re.I,
 )
 
@@ -1672,7 +1679,9 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
             attempt += 1
             busy = isinstance(last_exc, MuseServiceBusyError)
             region_hit = _is_region_restricted_error(last_exc)
-            quota_hit = isinstance(last_exc, MuseQuotaExhaustedError) or region_hit
+            slide_hit = isinstance(last_exc, MuseSlideVideoError)
+            quota_hit = (isinstance(last_exc, MuseQuotaExhaustedError)
+                         or region_hit or slide_hit)
             if busy:
                 first_busy = first_busy or last_exc
             if busy and busy_used < BUSY_RETRIES:
@@ -1717,7 +1726,7 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
                 cur_acc = alt
                 if not alt or (old_id and alt["id"] == old_id and not busy):
                     break
-                if region_hit:
+                if region_hit or slide_hit:
                     log.info("【地区受限换号】原账号 %s 所在地区不支持视频生成，自动切换新账号 %s 继续生成",
                              old_id, cur_acc["id"])
                 elif quota_hit:
@@ -1745,6 +1754,20 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
                                       expires=cur_acc.get("cookies_exp"),
                                       account_id=cur_acc["id"], on_progress=on_progress,
                                       reference_image=reference_image, **engine_kwargs)
+                if kind == "video" and os.environ.get("MUSE2API_SLIDE_QC", "1") != "0":
+                    qc_path = res.get("path") or os.path.join(
+                        CFG.media_dir, res.get("filename") or "")
+                    motion = video_qc.motion_qc(qc_path)
+                    res["motion_qc"] = motion
+                    log.info("【QC gerak】akun %s skor MAD median=%s identik=%s slide=%s",
+                             cur_acc["id"], motion.get("median_mad"),
+                             motion.get("identical_frac"), motion.get("slide"))
+                    if motion.get("slide"):
+                        raise MuseSlideVideoError(
+                            "Hasil video cuma gambar slide/diam "
+                            f"(skor gerak {motion.get('median_mad')}, "
+                            f"frame identik {motion.get('identical_frac')}), "
+                            "diduga akun kena batasan region")
                 store.mark(cur_acc["id"], True, "")
                 if kind == "video":
                     store.record_video_success(cur_acc["id"])
@@ -1784,6 +1807,20 @@ def _record_generation_failure(cur_acc: dict, exc: Exception, kind: str = "video
         msg = f"[REGION_RESTRICTED] {str(exc)[:180]}"
         # Tandai permanen sebagai kandidat saran hapus (tidak hilang saat
         # cooldown selesai); admin yang memutuskan hapus/abaikan.
+        store.mark_region_blocked(cur_acc["id"], str(exc)[:200])
+        if kind == "video":
+            store.mark_video_cooldown(cur_acc["id"], msg, mode="quota")
+        store.mark(cur_acc["id"], True, msg)
+        try:
+            engine.reset_thread()
+        except Exception:
+            pass
+        return exc
+    if isinstance(exc, MuseSlideVideoError):
+        # Video slide = dugaan blokir region: tandai permanen ke daftar
+        # Saran Hapus (tidak dibersihkan record_video_success karena QC
+        # berjalan sebelum sukses dicatat) dan cooldown video.
+        msg = f"[REGION_RESTRICTED] {str(exc)[:180]}"
         store.mark_region_blocked(cur_acc["id"], str(exc)[:200])
         if kind == "video":
             store.mark_video_cooldown(cur_acc["id"], msg, mode="quota")
@@ -2131,6 +2168,7 @@ async def create_video(req: VideoRequest, request: Request, _=Depends(auth)):
                 stop_event=stop_ev)
             vurl = media_url(res["filename"])
             store.update_task(tid, status="completed", progress=100, account=acc_id,
+                              motion_qc=res.get("motion_qc"),
                               **timing.finish(),
                               url=vurl,
                               video={"url": vurl},
