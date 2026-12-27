@@ -30,10 +30,16 @@ fi
 # Port terbuka TIDAK cukup: sesi VPN bisa mati sementara openvpn2socks
 # tetap memegang port, dan generate gagal proxy timeout. Jadi cek
 # egress beneran lewat SOCKS5. Restart hanya bila egress terkonfirmasi
-# mati dua kali, agar generate yang sedang jalan tidak diganggu.
+# mati berkali-kali selama ~45 detik, agar generate yang sedang jalan
+# tidak diganggu. openvpn2socks punya reconnect internal yang pulih
+# dalam hitungan detik (terlihat di proton.log 2026-12-27 dini hari:
+# reconnect sukses, lalu supervisor tetap direstart karena cek egress
+# keburu gagal dua kali dalam 5 detik). Dua endpoint cek IP dipakai
+# agar satu endpoint yang lambat/mati tidak memicu restart palsu.
 proton_recovered=0
 egress_ok() {
-  curl -s --max-time 10 -x socks5h://127.0.0.1:18081 https://api.ipify.org 2>/dev/null | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'
+  curl -s --max-time 8 -x socks5h://127.0.0.1:18081 https://api.ipify.org 2>/dev/null | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' && return 0
+  curl -s --max-time 8 -x socks5h://127.0.0.1:18081 https://icanhazip.com 2>/dev/null | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'
 }
 port_open() { (exec 3<>/dev/tcp/127.0.0.1/"$1") 2>/dev/null; }
 start_proton() {
@@ -75,9 +81,15 @@ if ! port_open 18081; then
   start_proton
   if wait_egress 90; then proton_recovered=1; else echo "proton egress belum pulih setelah start"; fi
 elif ! egress_ok; then
-  sleep 5
-  if ! egress_ok; then
-    echo "proton port terbuka tapi egress mati, restart supervisor"
+  # Beri reconnect internal openvpn2socks kesempatan pulih dulu:
+  # cek ulang tiap 10 detik sampai ~45 detik sebelum restart paksa.
+  egress_dead=1
+  for i in 1 2 3 4; do
+    sleep 10
+    if egress_ok; then egress_dead=0; break; fi
+  done
+  if [ "$egress_dead" = "1" ]; then
+    echo "proton port terbuka tapi egress mati >45 detik, restart supervisor"
     stop_proton
     start_proton
     if wait_egress 90; then
