@@ -1626,7 +1626,7 @@ def media_proxy(name: str, request: Request,
 # --------------------------------------------------------------------------
 # Status, akun, IP, email baru
 # --------------------------------------------------------------------------
-_SAFE_ACCOUNT_KEYS = ("label", "enabled", "healthy", "status", "cookie_count",
+_SAFE_ACCOUNT_KEYS = ("id", "label", "enabled", "healthy", "status", "cookie_count",
                       "essential_ok", "video_24h_count", "expires_at")
 
 
@@ -1658,6 +1658,12 @@ def admin_delete_all_region_blocked(_: dict = Depends(require_admin)):
     """Hapus semua akun di daftar saran hapus (blokir region) sekaligus."""
     return api_call("POST", "/admin/accounts/region-blocked/delete-all",
                     timeout=60)
+
+
+@app.post("/api/admin/accounts/delete-all")
+def admin_delete_all_accounts(_: dict = Depends(require_admin)):
+    """Hapus SEMUA akun di pool sekaligus (destruktif; konfirmasi di UI)."""
+    return api_call("POST", "/admin/accounts/delete-all", timeout=120)
 
 
 @app.post("/api/admin/accounts/{account_id}/ignore-region-blocked")

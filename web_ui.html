@@ -1162,12 +1162,31 @@ async function deleteAllRegionBlocked(count){
     loadAccounts()}
   catch(e){alert(e.message)}
 }
+let accountsCache=[];
+async function deleteAccount(idx){
+  const a=accountsCache[idx];if(!a||!a.id)return;
+  if(!confirm('Hapus akun "'+(a.label||a.id)+'" secara permanen dari pool? Tindakan ini tidak bisa dibatalkan.'))return;
+  try{await api('/api/admin/accounts/'+encodeURIComponent(a.id),{method:'DELETE'});loadAccounts()}
+  catch(e){alert(e.message)}
+}
+async function deleteAllAccounts(){
+  const n=accountsCache.length;if(!n)return;
+  if(!confirm('Hapus SEMUA '+n+' akun dari pool secara permanen? Semua akun akan hilang dan generate tidak bisa jalan sampai akun ditambah lagi. Tindakan ini tidak bisa dibatalkan.'))return;
+  const typed=prompt('Konfirmasi terakhir: ketik HAPUS untuk menghapus semua '+n+' akun.');
+  if(typed!=='HAPUS'){alert('Dibatalkan. Tidak ada akun yang dihapus.');return}
+  try{const d=await api('/api/admin/accounts/delete-all',{method:'POST'});
+    alert('Berhasil menghapus '+(d.deleted_count??0)+' dari '+(d.total??n)+' akun.'+((d.failed_count??0)?' Gagal: '+d.failed_count+' akun.':''));
+    loadAccounts()}
+  catch(e){alert(e.message)}
+}
 async function loadAccounts(){
   loadRegionBlocked();
   try{const d=await api('/api/status');
-    if(!d.accounts.length){accountsBox.innerHTML='<p class="err">Belum ada akun Muse terhubung. Admin perlu menambahkan akun lewat panel admin.</p>';return}
-    accountsBox.innerHTML='<table><tr><th>Label</th><th>Aktif</th><th>Cookie</th><th>Video 24 jam</th></tr>'+
-      d.accounts.map(a=>`<tr><td>${esc(a.label||'-')}</td><td>${a.enabled?'ya':'tidak'}</td><td>${a.cookie_count??'-'}</td><td>${a.video_24h_count??0}</td></tr>`).join('')+'</table>';
+    accountsCache=d.accounts||[];
+    if(!accountsCache.length){accountsBox.innerHTML='<p class="err">Belum ada akun Muse terhubung. Admin perlu menambahkan akun lewat panel admin.</p>';return}
+    accountsBox.innerHTML='<p style="text-align:right"><button class="danger" onclick="deleteAllAccounts()">🗑 Hapus Semua Akun ('+accountsCache.length+')</button></p>'
+      +'<table><tr><th>Label</th><th>Aktif</th><th>Cookie</th><th>Video 24 jam</th><th>Aksi</th></tr>'+
+      accountsCache.map((a,i)=>`<tr><td>${esc(a.label||'-')}</td><td>${a.enabled?'ya':'tidak'}</td><td>${a.cookie_count??'-'}</td><td>${a.video_24h_count??0}</td><td><button class="danger" onclick="deleteAccount(${i})">🗑 Hapus</button></td></tr>`).join('')+'</table>';
   }catch(e){accountsBox.textContent=e.message}
 }
 async function loadIp(){
