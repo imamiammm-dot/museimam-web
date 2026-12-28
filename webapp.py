@@ -2403,6 +2403,12 @@ def _render_sb_episode(sb_id: str, ep_num: int, job: dict) -> bool:
             storyboard.save_storyboard(sb)
 
         st = _run_video_payload(payload, job, f"Episode {ep_num}", _save_tid)
+        # Kunci akun yang berhasil merender sebagai akun storyboard ini,
+        # supaya episode berikutnya diusahakan akun yang sama.
+        acc_id = st.get("account") or ""
+        if acc_id:
+            ep["account_id"] = acc_id
+            sb["pinned_account_id"] = acc_id
         ep["status"] = "done"
         ep["task_id"] = st.get("id") or ep.get("task_id") or ""
         ep["media_filename"] = _media_filename_from_task(st)
