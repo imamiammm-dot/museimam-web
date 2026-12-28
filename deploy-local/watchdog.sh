@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Watchdog lokal: cek tiap 30 detik, pulihkan bila ada yang mati.
+# Watchdog lokal: cek tiap 10 detik, pulihkan bila ada yang mati.
 # Cron recovery (tiap 2 menit) adalah pengaman bila VM diganti dan
 # proses ini ikut mati; ensure_up.sh menyalakan watchdog ini lagi.
 # Watchdog sengaja hanya cek port, BUKAN egress Proton: cek egress +
@@ -18,5 +18,5 @@ while true; do
     echo "[watchdog] $(date -Is) ada port mati, menjalankan ensure_up" >> "$BASE/watchdog.log"
     bash "$BASE/ensure_up.sh" >> "$BASE/watchdog.log" 2>&1
   fi
-  sleep 30
+  sleep 10
 done
