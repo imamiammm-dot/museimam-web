@@ -46,6 +46,9 @@ VOUCHERS_FILE = os.path.join(DATA_DIR, "web_vouchers.json")
 HISTORY_FILE = os.path.join(DATA_DIR, "web_history.json")
 NOTIFICATIONS_FILE = os.path.join(DATA_DIR, "web_notifications.json")
 BOOT_MARKER_FILE = os.path.join(DATA_DIR, "web_boot_marker.json")
+CHAT_FILES_DIR = os.path.join(DATA_DIR, "chat_files")
+CHAT_FILES_INDEX = os.path.join(CHAT_FILES_DIR, "index.json")
+MAX_CHAT_FILE_BYTES = 1024 * 1024
 SECRET_FILE = os.path.join(DATA_DIR, ".webapp_secret")
 API_BASE = os.environ.get("MUSE2API_LOCAL_URL", f"http://127.0.0.1:{CFG.port}").rstrip("/")
 SESSION_COOKIE = "museimam_session"
@@ -899,6 +902,107 @@ class ChatIn(BaseModel):
     message: str
 
 
+CHAT_SYSTEM_PROMPT = (
+    "Kamu adalah asisten AI di web MuseImam. Jawab dalam bahasa yang sama "
+    "dengan pengguna. PENTING soal file: bila pengguna meminta file "
+    "(mis. format txt, dokumen, unduh/download, lampiran), tulis SELURUH "
+    "isi file dalam SATU blok kode ```txt ... ```, dan teks di luar blok "
+    "singkat saja. JANGAN pernah mengaku file sudah terlampir, sudah "
+    "dibuat sebagai lampiran, atau menyuruh pengguna mengunduh lampiran — "
+    "sistem yang akan mengubah blok kode itu menjadi file unduhan "
+    "sungguhan. Bila pengguna tidak meminta file, jawab normal tanpa "
+    "blok kode txt."
+)
+
+_CHAT_FILE_REQUEST_RE = re.compile(
+    r"(format\s*\.?txt|file\s*\.?txt|\.txt\b|buatkan\s+(?:file|dokumen)|"
+    r"buat\s+(?:file|dokumen)|dalam\s+bentuk\s+file|jadi(?:kan)?\s+file|"
+    r"\w*unduh\w*|\bdownload\w*|\blampiran\w*|\battachment\b|"
+    r"\battach\b|kirim(?:kan)?\s+(?:file|filenya)|mana\s+file)",
+    re.IGNORECASE)
+_CHAT_CODE_BLOCK_RE = re.compile(
+    r"```([A-Za-z0-9_-]*)[ \t]*\n(.*?)```", re.DOTALL)
+_CHAT_FILE_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _chat_wants_file(message: str) -> bool:
+    return bool(_CHAT_FILE_REQUEST_RE.search(message or ""))
+
+
+def _extract_chat_file_content(reply: str) -> str | None:
+    """Isi blok kode txt/teks terbesar; None bila tidak ada blok cocok."""
+    blocks = [(lang.lower(), body) for lang, body
+              in _CHAT_CODE_BLOCK_RE.findall(reply or "")
+              if lang.lower() in ("", "txt", "text", "plain", "plaintext")]
+    if not blocks:
+        return None
+    # Utamakan blok berlabel txt, lalu yang terbesar.
+    blocks.sort(key=lambda b: (b[0] in ("txt", "text", "plain",
+                                        "plaintext"), len(b[1])),
+                reverse=True)
+    content = blocks[0][1].strip("\n")
+    return content if content.strip() else None
+
+
+def _chat_file_name(message: str, content: str) -> str:
+    m = re.search(r"([A-Za-z0-9][A-Za-z0-9._-]{0,60})\.txt\b",
+                  message or "", re.IGNORECASE)
+    if m:
+        name = re.sub(r"[^A-Za-z0-9._-]+", "-", m.group(1)).strip(".-_")
+        if name:
+            return name[:64] + ".txt"
+    hay = ((message or "") + " " + (content or "")[:200]).lower()
+    for keyword, name in (("storyboard", "storyboard.txt"),
+                          ("caption", "caption.txt"),
+                          ("naskah", "naskah.txt"),
+                          ("skrip", "skrip.txt"),
+                          ("script", "script.txt")):
+        if keyword in hay:
+            return name
+    return "hasil-chat.txt"
+
+
+def _save_chat_file(owner: str, name: str, content: str) -> dict:
+    raw = (content or "").encode("utf-8", "ignore")[:MAX_CHAT_FILE_BYTES]
+    text = raw.decode("utf-8", "ignore")
+    if not text.endswith("\n"):
+        text += "\n"
+    file_id = secrets.token_hex(16)
+    with _LOCK:
+        os.makedirs(CHAT_FILES_DIR, exist_ok=True)
+        path = os.path.join(CHAT_FILES_DIR, file_id + ".txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(path, 0o600)
+        index = _load_json(CHAT_FILES_INDEX, {})
+        if not isinstance(index, dict):
+            index = {}
+        index[file_id] = {"owner": owner, "name": name,
+                          "created": int(time.time())}
+        _save_json(CHAT_FILES_INDEX, index)
+    return {"name": name, "url": f"/api/chat/file/{file_id}"}
+
+
+def _get_chat_file(file_id: str, sess: dict):
+    """(path, name) bila file ada dan milik sess (atau admin); else None."""
+    if not _CHAT_FILE_ID_RE.match(file_id or ""):
+        return None
+    with _LOCK:
+        index = _load_json(CHAT_FILES_INDEX, {})
+    meta = index.get(file_id) if isinstance(index, dict) else None
+    if not isinstance(meta, dict):
+        return None
+    if not sess.get("admin") and meta.get("owner") != sess.get("u"):
+        return None
+    path = os.path.join(CHAT_FILES_DIR, file_id + ".txt")
+    if not os.path.isfile(path):
+        return None
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-",
+                  str(meta.get("name") or "hasil-chat.txt")).strip(".-_")
+    return path, (name or "hasil-chat") + ("" if name.endswith(".txt")
+                                           else ".txt")
+
+
 def _load_chats() -> dict:
     data = _load_json(CHATS_FILE, {})
     return data if isinstance(data, dict) else {}
@@ -930,7 +1034,9 @@ def chat(req: ChatIn, sess: dict = Depends(require_approved)):
     ensure_account_available()
     with _LOCK:
         history = _load_chats().get(sess["u"], [])[-20:]
-    messages = [{"role": m["role"], "content": m["content"]} for m in history]
+    messages = [{"role": "system", "content": CHAT_SYSTEM_PROMPT}]
+    messages += [{"role": m["role"], "content": m["content"]}
+                 for m in history]
     messages.append({"role": "user", "content": message})
     data = api_call("POST", "/v1/chat/completions", timeout=320,
                     json={"model": "muse-spark", "messages": messages})
@@ -941,14 +1047,42 @@ def chat(req: ChatIn, sess: dict = Depends(require_approved)):
         reply = str(data.get("output_text") or "")
     if not reply:
         raise HTTPException(502, "AI tidak memberikan jawaban, coba lagi")
+    # File sungguhan: user minta file, atau balasan memuat blok ```txt.
+    attachment = None
+    block = _extract_chat_file_content(reply)
+    if _chat_wants_file(message) or block is not None:
+        content = block if block is not None else reply
+        try:
+            attachment = _save_chat_file(
+                sess["u"], _chat_file_name(message, content), content)
+        except OSError:
+            log.exception("gagal menyimpan file chat")
+            attachment = None
+    assistant_msg = {"role": "assistant", "content": reply}
+    if attachment:
+        assistant_msg["attachment"] = attachment
     with _LOCK:
         chats = _load_chats()
         hist = chats.get(sess["u"], [])
-        hist += [{"role": "user", "content": message},
-                 {"role": "assistant", "content": reply}]
+        hist += [{"role": "user", "content": message}, assistant_msg]
         chats[sess["u"]] = hist[-50:]
         _save_json(CHATS_FILE, chats)
-    return {"reply": reply}
+    result = {"reply": reply}
+    if attachment:
+        result["attachment"] = attachment
+    return result
+
+
+@app.get("/api/chat/file/{file_id}")
+def chat_file_download(file_id: str,
+                       sess: dict = Depends(require_approved)):
+    found = _get_chat_file(file_id, sess)
+    if not found:
+        raise HTTPException(404, "File tidak ditemukan")
+    path, name = found
+    return FileResponse(
+        path, media_type="text/plain; charset=utf-8", filename=name,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 

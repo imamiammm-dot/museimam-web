@@ -115,6 +115,10 @@ ol{line-height:1.75;color:#ddd8c4;padding-left:22px}ol li{margin-bottom:8px}
 .msg.user{align-self:flex-end;background:var(--grad);color:#fff;border-bottom-right-radius:8px;box-shadow:0 14px 34px -14px rgba(16,185,129,.85)}
 .msg.assistant{align-self:flex-start;background:rgba(246,242,231,.055);border:1px solid var(--line);border-bottom-left-radius:8px;margin-left:46px;position:relative}
 .msg.assistant::before{content:"✦";position:absolute;left:-46px;bottom:0;width:34px;height:34px;border-radius:12px;background:var(--grad);display:grid;place-items:center;font-size:16px;color:#fff;box-shadow:0 8px 22px -8px rgba(16,185,129,.9)}
+.msg-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.msg-actions a,.msg-actions button{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;border:1px solid rgba(163,230,53,.45);background:rgba(14,169,104,.16);color:#d9f99d}
+.msg-actions button{border-color:var(--line);background:transparent;color:var(--muted);font-weight:500}
+.msg-actions a:hover,.msg-actions button:hover{filter:brightness(1.25)}
 .chatEmpty{text-align:center;padding:36px 10px 8px;animation:rise .6s both}
 .chatEmpty .logoMark{width:64px;height:64px;border-radius:20px;margin:0 auto 18px}
 .chatEmpty .logoMark svg{width:37px;height:37px}
@@ -881,8 +885,28 @@ function showPage(id){
   if(page==='proxy')loadProxy();
   if(page==='gdrive')loadGdrive();
 }
-function addMsg(role,text){
-  const div=document.createElement('div');div.className='msg '+role;div.textContent=text;
+function downloadTextAsTxt(text){
+  const blob=new Blob([text],{type:'text/plain;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='hasil-chat.txt';document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
+}
+function addMsg(role,text,attachment){
+  const div=document.createElement('div');div.className='msg '+role;
+  const body=document.createElement('div');body.textContent=text;div.appendChild(body);
+  if(role==='assistant'){
+    const actions=document.createElement('div');actions.className='msg-actions';
+    if(attachment&&attachment.url){
+      const a=document.createElement('a');a.href=attachment.url;
+      a.setAttribute('download',attachment.name||'hasil-chat.txt');
+      a.textContent='⬇ Unduh '+(attachment.name||'file.txt');
+      actions.appendChild(a);
+    }
+    const btn=document.createElement('button');btn.type='button';
+    btn.textContent='⬇ .txt';btn.title='Unduh pesan ini sebagai file .txt';
+    btn.onclick=()=>downloadTextAsTxt(text);
+    actions.appendChild(btn);div.appendChild(actions);
+  }
   chatLog.appendChild(div);chatLog.scrollTop=chatLog.scrollHeight;return div;
 }
 
@@ -903,7 +927,7 @@ chatInput.addEventListener('input',()=>{chatInput.style.height='auto';chatInput.
 async function loadHistory(){
   if(me.status!=='active')return;
   try{const d=await api('/api/chat/history');const _e=document.getElementById('chatEmpty');chatLog.innerHTML='';if(_e)chatLog.appendChild(_e);
-    d.messages.forEach(m=>addMsg(m.role,m.content));
+    d.messages.forEach(m=>addMsg(m.role,m.content,m.attachment));
     if(!d.messages.length)syncChatEmpty();
   }catch(e){chatMsg.textContent=e.message}
 }
@@ -911,7 +935,7 @@ async function sendChat(){
   const text=chatInput.value.trim();if(!text)return;
   chatInput.value='';addMsg('user',text);chatSend.disabled=true;chatMsg.textContent='AI sedang berpikir…';
   try{const d=await api('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});
-    addMsg('assistant',d.reply);chatMsg.textContent='';
+    addMsg('assistant',d.reply,d.attachment);chatMsg.textContent='';
   }catch(e){chatMsg.textContent=e.message;chatMsg.className='err'}
   chatSend.disabled=false;
 }
