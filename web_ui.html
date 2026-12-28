@@ -392,6 +392,37 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
       <div id="sbAiBox" class="hidden">
         <label>Premis / ide cerita</label>
         <textarea id="sbPremise" rows="4" placeholder="Ceritakan ide serialmu, AI yang menyusun episode-nya…"></textarea>
+        <div class="row">
+          <div><label>Gaya / jenis video</label><select id="sbVideoStyle">
+            <option value="">Bebas — AI menentukan</option>
+            <option>Film sinematik realistis</option>
+            <option>Live action drama TV</option>
+            <option>Animasi 3D</option>
+            <option>Anime Jepang</option>
+            <option>Kartun 2D</option>
+            <option>Stop motion / claymation</option>
+            <option>Motion comic / komik bergerak</option>
+            <option>Dokumenter</option>
+            <option>Vlog POV</option>
+            <option>Found footage horor</option>
+            <option>Iklan produk</option>
+            <option>Video musik</option>
+            <option>Berita / reportase</option>
+            <option>Miniatur / diorama</option>
+            <option>Wayang / animasi tradisional Indonesia</option>
+            <option>Retro / vintage film lama</option>
+          </select></div>
+          <div><label>Genre cerita</label><select id="sbGenre">
+            <option value="">Bebas — AI menentukan</option>
+            <option>Komedi</option><option>Drama</option><option>Horor</option>
+            <option>Aksi</option><option>Romantis</option><option>Fantasi</option>
+            <option>Sci-fi</option><option>Misteri / thriller</option>
+            <option>Sejarah / legenda</option><option>Edukasi anak</option>
+            <option>Religi / motivasi</option><option>Keluarga</option>
+          </select></div>
+        </div>
+        <label>Gaya tambahan (opsional, bebas tulis sendiri)</label>
+        <input id="sbStyleCustom" placeholder="Mis. warna hangat keemasan, kamera handheld, nuansa desa Jawa tahun 90-an">
         <label>Jumlah episode (2–12)</label><input type="number" id="sbNumEps" value="4" min="2" max="12">
       </div>
       <div id="sbTxtBox" class="hidden">
@@ -1335,7 +1366,9 @@ async function createStoryboard(){
   sbCreateMsg.textContent='Membuat storyboard…';
   const body={mode:sbMode.value,title:sbTitle.value,episodes_text:sbEpisodes.value,
     premise:sbPremise.value,num_episodes:+sbNumEps.value||4,duration:+sbDur.value||10,
-    aspect_ratio:sbRatio.value,style:sbStyle.value,characters:sbChars.value,transition:sbTrans.value};
+    aspect_ratio:sbRatio.value,style:sbStyle.value,characters:sbChars.value,transition:sbTrans.value,
+    video_style:document.getElementById('sbVideoStyle').value,genre:document.getElementById('sbGenre').value,
+    style_custom:document.getElementById('sbStyleCustom').value};
   try{
     const d=await api('/api/storyboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(d.id){pollJob(d.id,sbCreateMsg,sbCreateProg,j=>{loadStoryboards();if(j.result&&j.result.storyboard)renderSbDetail(j.result.storyboard)})}

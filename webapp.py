@@ -2146,6 +2146,9 @@ class StoryboardCreateIn(BaseModel):
     style: str = ""
     characters: str = ""
     transition: str = "new"
+    video_style: str = ""
+    genre: str = ""
+    style_custom: str = ""
 
 
 @app.post("/api/storyboard")
@@ -2164,6 +2167,9 @@ def storyboard_create(req: StoryboardCreateIn,
                 num_episodes=max(2, min(12, req.num_episodes)),
                 duration=max(4, min(30, req.duration)),
                 aspect_ratio=req.aspect_ratio or "16:9",
+                video_style=req.video_style.strip()[:120],
+                genre=req.genre.strip()[:80],
+                style_custom=req.style_custom.strip()[:300],
                 timeout=CFG.chat_timeout + 60)
             if req.transition in ("new", "lastframe", "extend"):
                 sb["transition"] = req.transition
