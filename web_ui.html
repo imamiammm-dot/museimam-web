@@ -315,6 +315,16 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
     <label>Nama lokal (opsional)</label><input id="emailLocal" placeholder="Mis. akunbaru">
     <p><button class="primary" onclick="newEmail()">Buat Email</button></p>
     <p id="emailMsg"></p>
+    <hr style="border:none;border-top:1px solid rgba(232,193,90,.25);margin:20px 0">
+    <h3 style="margin:0 0 6px">📥 Inbox</h3>
+    <p class="muted" style="margin-top:0">Cek email masuk untuk alamat @xzm.web.id, misalnya kode OTP yang baru dikirim.</p>
+    <label>Alamat email</label><input id="inboxAddress" placeholder="Mis. akunbaru@xzm.web.id" autocomplete="off">
+    <p style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <button class="primary" onclick="checkInbox()">Cek Inbox</button>
+      <label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="inboxAuto" onchange="toggleInboxAuto()" style="width:auto"> Auto-refresh 10 detik</label>
+    </p>
+    <p id="inboxMsg" class="muted"></p>
+    <div id="inboxBox"></div>
   </div></section>
 
   <section data-page="accounts" class="hidden"><div class="card">
@@ -855,6 +865,8 @@ function showPage(id){
   if(page!=='storyboard')stopSbPoll();
   if(page!=='narration')stopNarPoll();
   if(page!=='video')stopVidSbPoll();
+  if(page!=='email')stopInboxAuto();
+  if(page==='email'&&typeof inboxAuto!=='undefined'&&inboxAuto.checked)toggleInboxAuto();
   if(page==='video'&&document.getElementById('vidMode')&&vidMode.value==='storyboard')loadVidSbList();
   document.querySelectorAll('main section').forEach(s=>s.classList.toggle('hidden',s.dataset.page!==page));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.menu===id));
@@ -1049,9 +1061,62 @@ async function stopTask(){
 }
 async function newEmail(){
   emailMsg.className='muted';emailMsg.textContent='Membuat email…';
-  try{const d=await api('/api/email/new',{method:'POST'});
-    emailMsg.innerHTML='Email baru: <b>'+esc(d.address)+'</b>';emailMsg.className='ok';
+  try{const fd=new FormData();fd.append('local_part',emailLocal.value.trim());
+    const d=await api('/api/email/new',{method:'POST',body:fd});
+    emailMsg.innerHTML='Email baru: <b>'+esc(d.address)+'</b> '
+      +'<button onclick="copyText(\''+esc(d.address)+'\',emailMsg)">Salin</button>';
+    emailMsg.className='ok';
+    inboxAddress.value=d.address;
+    checkInbox();
   }catch(e){emailMsg.textContent=e.message;emailMsg.className='err'}
+}
+async function copyText(text,msgEl){
+  try{await navigator.clipboard.writeText(text);
+    if(msgEl){const old=msgEl.innerHTML;msgEl.innerHTML='Tersalin: <b>'+esc(text)+'</b>';
+      setTimeout(()=>{msgEl.innerHTML=old},2000)}
+  }catch(e){prompt('Salin teks ini:',text)}
+}
+let inboxTimer=null;
+function stopInboxAuto(){if(inboxTimer){clearInterval(inboxTimer);inboxTimer=null}}
+function toggleInboxAuto(){
+  stopInboxAuto();
+  if(inboxAuto.checked&&currentPage==='email'){
+    checkInbox();
+    inboxTimer=setInterval(()=>{if(currentPage!=='email'||!inboxAuto.checked){stopInboxAuto();return}checkInbox(true)},10000);
+  }
+}
+function fmtInboxTime(v){
+  if(v===null||v===undefined||v==='')return '';
+  let d;
+  if(typeof v==='number'||/^\d+$/.test(String(v).trim())){
+    let n=Number(v);if(n>1e12)n=Math.floor(n/1000);d=new Date(n*1000);
+  }else d=new Date(v);
+  if(isNaN(d))return String(v);
+  return d.toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+async function checkInbox(silent){
+  const addr=inboxAddress.value.trim();
+  if(!addr){if(!silent){inboxMsg.textContent='Isi alamat email dulu, mis. nama@xzm.web.id';inboxMsg.className='err'}return}
+  if(!silent){inboxMsg.className='muted';inboxMsg.textContent='Mengecek inbox '+addr+'…'}
+  try{
+    const d=await api('/api/email/inbox?address='+encodeURIComponent(addr));
+    const msgs=d.messages||[];
+    inboxMsg.className='muted';
+    inboxMsg.textContent=msgs.length?msgs.length+' email masuk untuk '+d.address:'';
+    if(!msgs.length){inboxBox.innerHTML='<p class="muted">Belum ada email masuk.</p>';return}
+    inboxBox.innerHTML=msgs.map(m=>{
+      const code=((m.subject||'')+' '+(m.body||'')).match(/\b(\d{6})\b/);
+      return '<div style="border:1px solid rgba(232,193,90,.35);border-radius:14px;padding:14px 16px;margin:0 0 12px">'
+        +(code?'<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px">'
+          +'<span style="font-size:1.5em;font-weight:700;letter-spacing:2px">Kode: '+esc(code[1])+'</span>'
+          +'<button onclick="copyText(\''+esc(code[1])+'\',inboxMsg)">Salin Kode</button></div>':'')
+        +'<div><b>'+esc(m.subject||'(tanpa subjek)')+'</b></div>'
+        +'<div class="muted" style="font-size:.9em">Dari: '+esc(m.from||'-')
+        +(m.received_at?' · '+esc(fmtInboxTime(m.received_at)):'')+'</div>'
+        +'<div style="white-space:pre-wrap;word-break:break-word;margin-top:8px">'+esc(m.body||'')+'</div>'
+        +'</div>';
+    }).join('');
+  }catch(e){inboxMsg.textContent=e.message;inboxMsg.className='err'}
 }
 async function loadStatus(){
   try{const d=await api('/api/status');const s=d.stats||{};

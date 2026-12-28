@@ -1737,6 +1737,110 @@ def new_email(local_part: str = Form(""),
     return {"address": address}
 
 
+_INBOX_ADDRESS_RE = re.compile(
+    r"^[A-Za-z0-9._%+\-]{1,64}@([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+)$")
+
+
+def _validate_inbox_address(address: str) -> str:
+    """Validasi alamat inbox: format email + domain xzm.web.id saja.
+
+    Agar endpoint ini tidak jadi proxy inbox sembarang, domain di luar
+    xzm.web.id (dan subdomainnya) ditolak.
+    """
+    addr = (address or "").strip()
+    m = _INBOX_ADDRESS_RE.match(addr)
+    if not m:
+        raise HTTPException(400, "Alamat email tidak valid. "
+                                 "Contoh: nama@xzm.web.id")
+    domain = m.group(1).lower()
+    if domain != "xzm.web.id" and not domain.endswith(".xzm.web.id"):
+        raise HTTPException(400, "Inbox hanya bisa dicek untuk alamat "
+                                 "@xzm.web.id.")
+    local = addr.rsplit("@", 1)[0]
+    return f"{local}@{domain}"
+
+
+def _strip_html_tags(text: str) -> str:
+    import html as _html
+    text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", text)
+    text = re.sub(r"(?i)<br\s*/?>", "\n", text)
+    text = re.sub(r"(?i)</(p|div|tr|li|h[1-6])>", "\n", text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = _html.unescape(text)
+    text = re.sub(r"[ \t]+", " ", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _normalize_inbox_message(raw) -> dict:
+    """Normalisasi satu pesan mail.xzm.web.id ke bentuk tetap untuk UI."""
+    if not isinstance(raw, dict):
+        raw = {"body": str(raw)}
+    sender = (raw.get("from") or raw.get("sender")
+              or raw.get("from_address") or raw.get("fromAddress") or "")
+    if isinstance(sender, dict):
+        name = str(sender.get("name") or "").strip()
+        addr = str(sender.get("address") or sender.get("email") or "").strip()
+        sender = f"{name} <{addr}>" if name and addr else (addr or name)
+    body = (raw.get("body") or raw.get("text") or raw.get("plain")
+            or raw.get("textBody") or raw.get("text_body") or "")
+    if not body:
+        html_body = raw.get("html") or raw.get("htmlBody") or raw.get("html_body") or ""
+        body = _strip_html_tags(str(html_body)) if html_body else ""
+    elif re.search(r"<[a-zA-Z][^>]*>", str(body)):
+        body = _strip_html_tags(str(body))
+    received = (raw.get("received_at") or raw.get("receivedAt")
+                or raw.get("date") or raw.get("timestamp")
+                or raw.get("created_at") or raw.get("createdAt") or "")
+    return {
+        "id": str(raw.get("id") or raw.get("message_id")
+                  or raw.get("messageId") or ""),
+        "from": str(sender),
+        "subject": str(raw.get("subject") or raw.get("title") or ""),
+        "body": str(body)[:20000],
+        "received_at": received,
+    }
+
+
+def _inbox_sort_key(msg: dict) -> float:
+    """Kunci urut terbaru-dulu dari received_at (epoch atau ISO)."""
+    val = msg.get("received_at")
+    if isinstance(val, (int, float)):
+        return float(val) / 1000.0 if val > 1e12 else float(val)
+    text = str(val or "").strip()
+    if not text:
+        return 0.0
+    try:
+        return float(text) / 1000.0 if float(text) > 1e12 else float(text)
+    except ValueError:
+        pass
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(
+            text.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+@app.get("/api/email/inbox")
+def email_inbox(address: str = "",
+                sess: dict = Depends(require_admin)):
+    addr = _validate_inbox_address(address)
+    try:
+        from auto_login import TempMailClient
+        client = TempMailClient()
+        client.session.proxies.update(external_proxies())
+        raw_messages = client.get_messages(addr)
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - tampilkan sebagai error ramah
+        raise HTTPException(
+            502, "Gagal mengambil inbox dari mail.xzm.web.id "
+                 f"(jaringan keluar server mungkin terhalang): {exc}") from exc
+    messages = [_normalize_inbox_message(m) for m in (raw_messages or [])]
+    messages.sort(key=_inbox_sort_key, reverse=True)
+    return {"address": addr, "messages": messages[:100]}
+
+
 # --------------------------------------------------------------------------
 # Fitur porting bot Telegram: OTP, Storyboard, Narasi, VPN, Proxy, Drive
 # --------------------------------------------------------------------------
