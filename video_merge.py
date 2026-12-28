@@ -426,6 +426,24 @@ def merge_clips_uniform(
             if r_cat.returncode != 0 or not os.path.isfile(tmp_out) or os.path.getsize(tmp_out) == 0:
                 raise RuntimeError(f"Gagal menggabungkan klip: {(r_cat.stderr or '')[-300:]}")
 
+        # Validasi hasil akhir sebelum menggantikan file lama: restart di tengah
+        # proses pernah menghasilkan MP4 tanpa stream (tidak bisa diputar).
+        pr_out = probe_streams(tmp_out)
+        if (
+            not pr_out.get("has_video")
+            or not pr_out.get("has_audio")
+            or (pr_out.get("format_dur") or 0) <= 0
+            or not os.path.isfile(tmp_out)
+            or os.path.getsize(tmp_out) == 0
+        ):
+            try:
+                os.remove(tmp_out)
+            except OSError:
+                pass
+            raise RuntimeError(
+                "Hasil gabungan tidak valid (stream video/audio tidak terbaca), "
+                "file lama tidak diganti. Silakan gabung ulang."
+            )
         os.replace(tmp_out, out_path)
         return len(norm_files)
     finally:
