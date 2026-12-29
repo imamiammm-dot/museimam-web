@@ -263,7 +263,10 @@ def generate_storyboard_via_muse(
             "narasi itu TANPA dialog tokoh dan tanpa lip-sync. Episode pertama dibuka "
             "hook yang menarik, episode terakhir ditutup kesimpulan/pesan cerita. "
             "Field \"characters\" juga mendeskripsikan suara narator (mis. suara pria/"
-            "wanita dewasa, hangat, jelas) agar konsisten.")
+            "wanita dewasa, hangat, jelas) agar konsisten. Jenis visual ilustrasi "
+            "mengikuti pilihan pengguna pada gaya video (mis. visual Animasi 3D, "
+            "Kartun 2D, Anime, Realistis sinematik) dan WAJIB konsisten di semua "
+            "episode; jangan diganti realistis bila pengguna memilih selain itu.")
     if genre.strip():
         arahan.append(f"Genre cerita WAJIB: {genre.strip()}, sesuaikan alur, dialog, dan suasana dengannya.")
     if style_custom.strip():
