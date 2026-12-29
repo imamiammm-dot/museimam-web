@@ -275,16 +275,22 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
     <h2 style="margin-top:0">Buat Video</h2>
     <label>Cara buat</label><select id="vidMode" onchange="vidModeChange()">
       <option value="biasa">Biasa (prompt + gambar referensi)</option>
-      <option value="storyboard">Dari Storyboard (unggah TXT / pilih proyek, render di sini)</option></select>
+      <option value="storyboard">Dari Storyboard (unggah TXT, render di sini)</option>
+      <option value="storyboard_saved">Dari Storyboard Tersimpan (daftar storyboard)</option></select>
     <div id="vidSbBox" class="hidden">
-      <p class="muted">Unggah file TXT storyboard, AI menganalisa &amp; menyusun episodenya, lalu render langsung di halaman ini. Atau pilih proyek storyboard yang sudah ada. Proyek tetap tersimpan dan juga tampil di menu Storyboard/Serial.</p>
+      <div id="vidSbTxtBox">
+      <p class="muted">Unggah file TXT storyboard, AI menganalisa &amp; menyusun episodenya, lalu render langsung di halaman ini. Proyek tetap tersimpan dan juga tampil di menu Storyboard/Serial.</p>
       <label>File TXT storyboard</label><input type="file" id="vidSbTxtFile" accept=".txt,text/plain">
       <label>Judul (opsional, kosong = AI menentukan dari isi)</label><input id="vidSbTxtTitle" placeholder="Judul storyboard">
       <p class="muted">Durasi, rasio, dan transisi mengikuti isi file TXT storyboard.</p>
       <p><button class="primary" onclick="uploadVidSbTxt()">Analisa &amp; Susun dengan AI</button></p>
-      <label>Atau pilih proyek storyboard yang sudah ada</label>
+      </div>
+      <div id="vidSbSavedBox">
+      <p class="muted">Pilih storyboard yang sudah tersimpan di daftar Storyboard/Serial, lalu render langsung di halaman ini.</p>
+      <label>Pilih storyboard tersimpan</label>
       <div class="row"><div><select id="vidSbSelect"></select></div>
       <div><button onclick="openVidSb()">Buka Proyek</button></div></div>
+      </div>
       <progress id="vidSbProg" class="hidden" max="100" value="5"></progress>
       <p id="vidSbMsg" class="muted"></p>
       <div id="vidSbDetail"></div>
@@ -747,8 +753,11 @@ async function restoreContext(){
   let page=st.page||'chat';
   if(!MENU.some(m=>m[0]===page)||(!me.admin&&ADMIN_MENU.includes(page)))page='chat';
   if(page==='video'&&st.vidMode){vidMode.value=st.vidMode;
-    vidSbBox.classList.toggle('hidden',st.vidMode!=='storyboard');
-    vidNormalBox.classList.toggle('hidden',st.vidMode==='storyboard')}
+    const _sb=st.vidMode==='storyboard'||st.vidMode==='storyboard_saved';
+    vidSbBox.classList.toggle('hidden',!_sb);
+    vidNormalBox.classList.toggle('hidden',_sb);
+    vidSbTxtBox.classList.toggle('hidden',st.vidMode!=='storyboard');
+    vidSbSavedBox.classList.toggle('hidden',st.vidMode!=='storyboard_saved')}
   showPage(page);
   const data=await refreshActiveJobs();
   const watch=st.watch;
@@ -765,7 +774,7 @@ async function restoreContext(){
     clearWatch(watch.id);
   }
   /* 3) proyek terakhir dibuka (render episode/segmen lanjut terpantau) */
-  if(page==='video'&&st.vidMode==='storyboard'&&st.vidSbId){
+  if(page==='video'&&(st.vidMode==='storyboard'||st.vidMode==='storyboard_saved')&&st.vidSbId){
     await loadVidSbList();vidSbSelect.value=st.vidSbId;
     if(vidSbSelect.value===st.vidSbId)await openVidSb();
   }else if(page==='storyboard'&&st.sbId){
@@ -870,7 +879,7 @@ function showPage(id){
   if(page!=='video')stopVidSbPoll();
   if(page!=='email')stopInboxAuto();
   if(page==='email'&&typeof inboxAuto!=='undefined'&&inboxAuto.checked)toggleInboxAuto();
-  if(page==='video'&&document.getElementById('vidMode')&&vidMode.value==='storyboard')loadVidSbList();
+  if(page==='video'&&document.getElementById('vidMode')&&(vidMode.value==='storyboard'||vidMode.value==='storyboard_saved'))loadVidSbList();
   document.querySelectorAll('main section').forEach(s=>s.classList.toggle('hidden',s.dataset.page!==page));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.menu===id));
   if(page==='status')loadStatus();
@@ -1340,9 +1349,11 @@ let vidSbCurrent=null, vidSbPollTimer=null;
 function stopVidSbPoll(){if(vidSbPollTimer){clearInterval(vidSbPollTimer);vidSbPollTimer=null}}
 function vidModeChange(){
   saveUi({vidMode:vidMode.value});
-  const sb=vidMode.value==='storyboard';
+  const sb=vidMode.value==='storyboard'||vidMode.value==='storyboard_saved';
   vidSbBox.classList.toggle('hidden',!sb);
   vidNormalBox.classList.toggle('hidden',sb);
+  vidSbTxtBox.classList.toggle('hidden',vidMode.value!=='storyboard');
+  vidSbSavedBox.classList.toggle('hidden',vidMode.value!=='storyboard_saved');
   if(sb)loadVidSbList();else stopVidSbPoll();
 }
 async function loadVidSbList(){
@@ -1376,7 +1387,7 @@ async function uploadVidSbTxt(){
   }catch(e){vidSbMsg.textContent=e.message;vidSbMsg.className='err'}
 }
 function renderVidSbDetail(sb){
-  vidSbCurrent=sb;sbCurrent=sb;saveUi({vidSbId:sb.id,sbId:sb.id,vidMode:'storyboard'});
+  vidSbCurrent=sb;sbCurrent=sb;saveUi({vidSbId:sb.id,sbId:sb.id,vidMode:(vidMode.value==='storyboard_saved'?'storyboard_saved':'storyboard')});
   const eps=sb.episodes.map(e=>`<div class="card">
     <b>Ep ${e.num} · ${esc(e.title)}</b> — ${esc(statusLabel(e.status))}${e.last_error?`<br><span class="err">${esc(e.last_error)}</span>`:''}
     <br><span class="muted">${esc(e.prompt)}</span>
