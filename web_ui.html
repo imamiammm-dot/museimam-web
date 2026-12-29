@@ -280,8 +280,7 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
       <p class="muted">Unggah file TXT storyboard, AI menganalisa &amp; menyusun episodenya, lalu render langsung di halaman ini. Atau pilih proyek storyboard yang sudah ada. Proyek tetap tersimpan dan juga tampil di menu Storyboard/Serial.</p>
       <label>File TXT storyboard</label><input type="file" id="vidSbTxtFile" accept=".txt,text/plain">
       <label>Judul (opsional, kosong = AI menentukan dari isi)</label><input id="vidSbTxtTitle" placeholder="Judul storyboard">
-      <div class="row"><div><label>Durasi per episode (detik)</label><input type="number" id="vidSbDur" value="10" min="4" max="30"></div>
-      <div><label>Rasio</label><select id="vidSbRatio"><option>9:16</option><option>16:9</option><option>1:1</option><option>3:4</option><option>4:3</option><option>21:9</option></select></div></div>
+      <p class="muted">Durasi, rasio, dan transisi mengikuti isi file TXT storyboard.</p>
       <p><button class="primary" onclick="uploadVidSbTxt()">Analisa &amp; Susun dengan AI</button></p>
       <label>Atau pilih proyek storyboard yang sudah ada</label>
       <div class="row"><div><select id="vidSbSelect"></select></div>
@@ -444,9 +443,9 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
         <input type="file" id="sbTxtFile" accept=".txt,text/plain">
         <label>Judul proyek (opsional, kosongkan biar AI yang menentukan dari isi file)</label>
         <input id="sbTxtTitle" placeholder="Judul serial">
-        <p class="muted">Format bebas: boleh naskah cerita, daftar scene/episode, dialog, sinopsis, atau campuran. AI akan menganalisa isinya lalu menyusunnya menjadi episode-episode siap render (maks 30 episode).</p>
+        <p class="muted">Format bebas: boleh naskah cerita, daftar scene/episode, dialog, sinopsis, atau campuran. AI akan menganalisa isinya lalu menyusunnya menjadi episode-episode siap render (maks 30 episode). Durasi, rasio, dan transisi mengikuti isi file TXT.</p>
       </div>
-      <div class="row">
+      <div class="row" id="sbCommonRow">
         <div><label>Durasi per episode (detik)</label><input type="number" id="sbDur" value="10" min="4" max="30"></div>
         <div><label>Rasio</label><select id="sbRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>3:4</option><option>4:3</option><option>21:9</option></select></div>
         <div><label>Transisi AI</label><select id="sbTrans"><option value="new">Adegan Baru</option><option value="lastframe">Frame Terakhir</option><option value="extend">Lanjutkan Video</option></select></div>
@@ -1368,8 +1367,6 @@ async function uploadVidSbTxt(){
   vidSbMsg.className='muted';vidSbMsg.textContent='Mengunggah file, AI menganalisa dan menyusun storyboard…';
   const fd=new FormData();
   fd.append('file',f);fd.append('title',vidSbTxtTitle.value);
-  fd.append('duration',+vidSbDur.value||10);fd.append('aspect_ratio',vidSbRatio.value);
-  fd.append('transition','new');
   try{
     const d=await api('/api/storyboard/upload-txt',{method:'POST',body:fd});
     if(d.id)pollJob(d.id,vidSbMsg,vidSbProg,j=>{
@@ -1441,6 +1438,9 @@ function sbModeChange(){
   sbManualBox.classList.toggle('hidden',sbMode.value!=='manual');
   sbAiBox.classList.toggle('hidden',sbMode.value!=='ai');
   sbTxtBox.classList.toggle('hidden',sbMode.value!=='txt');
+  // Mode TXT: durasi/rasio/transisi dari isi file, bukan form.
+  // Mode manual/AI langsung di web: pilihan itu tetap tampil.
+  sbCommonRow.classList.toggle('hidden',sbMode.value==='txt');
   sbCreateBtn.textContent=sbMode.value==='txt'?'Analisa & Susun dengan AI':'Buat Storyboard';
 }
 async function loadStoryboards(){
@@ -1463,8 +1463,6 @@ async function createStoryboard(){
     sbCreateMsg.textContent='Mengunggah file, AI menganalisa dan menyusun storyboard…';
     const fd=new FormData();
     fd.append('file',f);fd.append('title',sbTxtTitle.value);
-    fd.append('duration',+sbDur.value||10);fd.append('aspect_ratio',sbRatio.value);
-    fd.append('transition',sbTrans.value);
     try{
       const d=await api('/api/storyboard/upload-txt',{method:'POST',body:fd});
       if(d.id){pollJob(d.id,sbCreateMsg,sbCreateProg,j=>{loadStoryboards();if(j.result&&j.result.storyboard)renderSbDetail(j.result.storyboard)})}

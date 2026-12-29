@@ -2445,9 +2445,9 @@ MAX_TXT_UPLOAD_BYTES = 1 * 1024 * 1024
 async def storyboard_upload_txt(
         file: UploadFile = File(...),
         title: str = Form(""),
-        duration: int = Form(10),
-        aspect_ratio: str = Form("16:9"),
-        transition: str = Form("new"),
+        duration: int = Form(0),
+        aspect_ratio: str = Form(""),
+        transition: str = Form(""),
         sess: dict = Depends(require_approved)):
     """Unggah file .txt storyboard bebas; AI menganalisa & menyusunnya
     menjadi proyek storyboard siap render milik pengunggah."""
@@ -2478,11 +2478,10 @@ async def storyboard_upload_txt(
         sb = storyboard.analyze_txt_storyboard(
             API_BASE, api_headers(), text,
             title_hint=title_hint,
-            duration=max(4, min(30, duration)),
-            aspect_ratio=aspect_ratio or "16:9",
+            duration=duration or None,
+            aspect_ratio=aspect_ratio,
+            transition=transition,
             timeout=CFG.chat_timeout + 120)
-        if transition in ("new", "lastframe", "extend"):
-            sb["transition"] = transition
         sb["owner"] = sess.get("u")
         storyboard.save_storyboard(sb)
         _job_update(

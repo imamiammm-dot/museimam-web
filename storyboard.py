@@ -365,17 +365,19 @@ def analyze_txt_storyboard(
     headers: dict,
     text: str,
     title_hint: str = "",
-    duration: int = 10,
-    aspect_ratio: str = "16:9",
+    duration: int | None = None,
+    aspect_ratio: str = "",
+    transition: str = "",
     timeout: int = 240,
 ) -> dict:
     """Analisa isi file TXT storyboard bebas menjadi proyek siap render.
 
-    AI menyusun JSON terstruktur (judul, sinopsis, gaya, karakter, episode
-    berurutan dengan prompt visual + dialog). Parsing tahan banting:
-    ekstrak blok JSON, retry 1x dengan instruksi perbaikan bila gagal.
+    Durasi, rasio, dan transisi diambil dari isi TXT (AI mengekstraknya);
+    argumen duration/aspect_ratio/transition hanya fallback bila TXT
+    tidak menyebutkannya. Parsing tahan banting: ekstrak blok JSON,
+    retry 1x dengan instruksi perbaikan bila gagal.
     """
-    duration = max(4, min(30, int(duration or 10)))
+    fallback_duration = max(4, min(30, int(duration or 10)))
     source_text = (text or "").strip()
     truncated = len(source_text) > MAX_TXT_ANALYZE_CHARS
     analyze_text = source_text[:MAX_TXT_ANALYZE_CHARS]
@@ -389,8 +391,11 @@ def analyze_txt_storyboard(
         "Pertahankan alur, tokoh, dialog penting, dan gaya yang disebut di teks asli; "
         "jangan mengarang alur baru yang menyimpang. Bila teks sudah membagi scene/episode, "
         "ikuti pembagian itu; bila belum, bagi menjadi episode/scene yang masuk akal. "
-        f"Maksimal {MAX_TXT_EPISODES} episode. Tiap episode adalah satu klip video "
-        f"berdurasi sekitar {duration} detik, rasio {aspect_ratio}. "
+        f"Maksimal {MAX_TXT_EPISODES} episode. Durasi tiap episode, rasio video, "
+        "dan transisi antar episode IKUTI yang tertulis di teks asli bila ada "
+        "(mis. durasi 30 detik, rasio 9:16, transisi frame terakhir/lanjutkan video); "
+        "bila teks tidak menyebutkannya, pakai durasi "
+        f"{fallback_duration} detik, rasio {aspect_ratio or '16:9'}, transisi adegan baru. "
         "Prompt visual tiap episode harus detail dan siap render: lokasi, aksi, "
         "ekspresi, gerakan kamera, pencahayaan, dan konsistensi penampilan tokoh. "
         "Gunakan Bahasa Indonesia sebagai bahasa utama, kecuali teks asli berbahasa lain. "
@@ -400,6 +405,9 @@ def analyze_txt_storyboard(
         '  "synopsis": "Sinopsis singkat 1-3 kalimat",\n'
         '  "style": "Gaya visual tetap (pencahayaan, kamera, tone warna, gaya animasi/realistis)",\n'
         '  "characters": "Deskripsi fisik & pakaian tokoh utama agar konsisten di semua episode",\n'
+        '  "duration": 10,\n'
+        '  "aspect_ratio": "16:9",\n'
+        '  "transition": "new",\n'
         '  "episodes": [\n'
         '    {"num": 1, "title": "Judul Ep 1", "prompt": "Deskripsi adegan visual detail siap render", '
         '"dialog": "Dialog/narasi yang diucapkan di episode ini, kosongkan bila tidak ada", '
@@ -430,6 +438,21 @@ def analyze_txt_storyboard(
             "AI tidak berhasil menyusun storyboard dari file TXT itu. "
             "Coba periksa isi file-nya lalu unggah lagi.")
 
+    # Durasi/rasio/transisi dari isi TXT (hasil ekstraksi AI), fallback
+    # argumen/default bila tidak disebut atau tidak valid.
+    try:
+        txt_duration = max(4, min(30, int(parsed.get("duration") or fallback_duration)))
+    except (TypeError, ValueError):
+        txt_duration = fallback_duration
+    txt_ratio = str(parsed.get("aspect_ratio") or "").strip()
+    if txt_ratio not in ("16:9", "9:16", "1:1", "3:4", "4:3", "21:9"):
+        txt_ratio = aspect_ratio if aspect_ratio in (
+            "16:9", "9:16", "1:1", "3:4", "4:3", "21:9") else "16:9"
+    txt_transition = str(parsed.get("transition") or "").strip().lower()
+    if txt_transition not in ("new", "lastframe", "extend"):
+        txt_transition = transition if transition in (
+            "new", "lastframe", "extend") else "new"
+
     eps: list[dict] = []
     for item in parsed.get("episodes") or []:
         if len(eps) >= MAX_TXT_EPISODES:
@@ -440,9 +463,9 @@ def analyze_txt_storyboard(
         if not p:
             continue
         try:
-            ep_dur = max(4, min(30, int(item.get("duration") or duration)))
+            ep_dur = max(4, min(30, int(item.get("duration") or txt_duration)))
         except (TypeError, ValueError):
-            ep_dur = duration
+            ep_dur = txt_duration
         num = len(eps) + 1
         eps.append(
             {
@@ -469,9 +492,9 @@ def analyze_txt_storyboard(
         "synopsis": str(parsed.get("synopsis") or "").strip(),
         "style": str(parsed.get("style") or "Sinematik, detail tinggi").strip(),
         "characters": str(parsed.get("characters") or "").strip(),
-        "aspect_ratio": aspect_ratio or "16:9",
-        "duration": duration,
-        "transition": "new",
+        "aspect_ratio": txt_ratio,
+        "duration": txt_duration,
+        "transition": txt_transition,
         "ref_images": [],
         "episodes": eps,
         "source": "txt",
