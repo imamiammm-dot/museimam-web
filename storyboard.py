@@ -276,22 +276,8 @@ def generate_storyboard_via_muse(
         f"Buatkan storyboard serial video {num_episodes} episode (bahasa utama Indonesia, atau sesuaikan dengan bahasa input jika pengguna menulis dalam bahasa Inggris/lainnya) "
         f"(masing-masing berdurasi {duration} detik, rasio {aspect_ratio}) dari ide berikut:\n\n{premise.strip()}{arahan_txt}"
     )
-    r = requests.post(
-        f"{api_base.rstrip('/')}/v1/chat/completions",
-        headers=headers,
-        json={
-            "model": "gpt-4o",
-            "messages": [
-                {"role": "system", "content": sys_prompt},
-                {"role": "user", "content": user_msg},
-            ],
-            "stream": False,
-        },
-        timeout=timeout,
-    )
-    if r.status_code >= 400:
-        raise RuntimeError(f"Gagal menyusun storyboard ({r.status_code}): {r.text[:300]}")
-    reply = (((r.json().get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
+    reply = _chat_reply(api_base, headers, sys_prompt, user_msg, timeout,
+                        label="menyusun storyboard")
     parsed = _extract_json_block(reply)
     chosen_style = ", ".join(
         s for s in (video_style.strip(), style_custom.strip()) if s)
@@ -356,23 +342,42 @@ MAX_TXT_ANALYZE_CHARS = 60000
 
 
 def _chat_reply(api_base: str, headers: dict, sys_prompt: str,
-                user_msg: str, timeout: int) -> str:
-    r = requests.post(
-        f"{api_base.rstrip('/')}/v1/chat/completions",
-        headers=headers,
-        json={
-            "model": "gpt-4o",
-            "messages": [
-                {"role": "system", "content": sys_prompt},
-                {"role": "user", "content": user_msg},
-            ],
-            "stream": False,
-        },
-        timeout=timeout,
-    )
-    if r.status_code >= 400:
-        raise RuntimeError(f"Gagal menganalisa file TXT ({r.status_code}): {r.text[:300]}")
-    return (((r.json().get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
+                user_msg: str, timeout: int, label: str = "menganalisa file TXT") -> str:
+    """Chat ke muse2api dengan retry: timeout token pertama / 5xx dari
+    muse.ai sering sembuh di percobaan berikutnya (akun pool berganti)."""
+    last_err = ""
+    for attempt in range(3):
+        try:
+            r = requests.post(
+                f"{api_base.rstrip('/')}/v1/chat/completions",
+                headers=headers,
+                json={
+                    "model": "gpt-4o",
+                    "messages": [
+                        {"role": "system", "content": sys_prompt},
+                        {"role": "user", "content": user_msg},
+                    ],
+                    "stream": False,
+                },
+                timeout=timeout,
+            )
+        except requests.RequestException as exc:
+            last_err = str(exc)
+            log.warning("chat storyboard gagal (%s), percobaan %d/3: %s",
+                        label, attempt + 1, last_err[:160])
+            if attempt < 2:
+                time.sleep(3)
+            continue
+        if r.status_code < 400:
+            return (((r.json().get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
+        last_err = f"({r.status_code}): {r.text[:300]}"
+        log.warning("chat storyboard gagal (%s), percobaan %d/3: %s",
+                    label, attempt + 1, last_err[:200])
+        if r.status_code < 500:
+            break
+        if attempt < 2:
+            time.sleep(3)
+    raise RuntimeError(f"Gagal {label} {last_err}")
 
 
 def analyze_txt_storyboard(
@@ -551,22 +556,8 @@ def append_episode_via_muse(
         f"Buatlah Episode {next_num} (durasi {sb.get('duration', 10)} detik, rasio {sb.get('aspect_ratio', '16:9')})."
         + (f"\nArahan tambahan pengguna: {instruction.strip()}" if instruction.strip() else "")
     )
-    r = requests.post(
-        f"{api_base.rstrip('/')}/v1/chat/completions",
-        headers=headers,
-        json={
-            "model": "gpt-4o",
-            "messages": [
-                {"role": "system", "content": sys_prompt},
-                {"role": "user", "content": user_msg},
-            ],
-            "stream": False,
-        },
-        timeout=timeout,
-    )
-    if r.status_code >= 400:
-        raise RuntimeError(f"Gagal membuat episode lanjutan ({r.status_code}): {r.text[:300]}")
-    reply = (((r.json().get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
+    reply = _chat_reply(api_base, headers, sys_prompt, user_msg, timeout,
+                        label="membuat episode lanjutan")
     parsed = _extract_json_block(reply)
     if parsed and parsed.get("prompt"):
         new_ep = {
