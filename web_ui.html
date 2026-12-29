@@ -352,6 +352,13 @@ button.danger{background:rgba(220,80,60,.16);border-color:rgba(220,80,60,.55);co
 
   <section data-page="billing" class="hidden"><div class="card">
     <h2 style="margin-top:0">Billing &amp; Akses</h2><div id="billingBox" class="muted">Memuat…</div>
+    <div id="myUsageBox"></div>
+    <div id="usageAdminBox" class="hidden">
+      <h3>Laporan Pemakaian per Voucher</h3>
+      <p class="muted">Jumlah pemakaian tiap kode voucher: chat, gambar, video, dan render storyboard/narasi.</p>
+      <p><button onclick="loadUsage()">Muat Ulang Laporan</button></p>
+      <div id="usageBox" class="muted">Memuat…</div>
+    </div>
     <div id="voucherAdminBox" class="hidden">
       <h3>Voucher Kode Akses (Admin)</h3>
       <p class="muted">Generate kode 12 digit, lalu kirim ke pembeli. Durasi = waktu aktif: terjeda saat pembeli keluar atau 10 menit tidak aktif; kode bisa dipakai masuk lagi selama sisa waktu ada (satu sesi aktif).</p>
@@ -1248,9 +1255,36 @@ async function loadBilling(){
     billingBox.innerHTML=`<table><tr><td>${d.voucher?'Akses':'Username'}</td><td>${esc(d.username)}</td></tr>
     <tr><td>Status</td><td>${esc(stLabel)}</td></tr>
     <tr><td>Sisa waktu aktif</td><td>${['active','paused'].includes(d.status)?fmtRemaining(d.remaining_seconds):'-'}</td></tr>
+    ${d.usage?`<tr><td>Pemakaianmu</td><td>Chat ${d.usage.chat||0} · Gambar ${d.usage.image||0} · Video ${d.usage.video||0} · Render ${d.usage.render||0} · Analisa AI ${d.usage.storyboard_ai||0} · <b>Total ${d.usage.total||0}</b>${d.usage.last_used_at?` · terakhir ${esc(fmtLastUsed(d.usage.last_used_at))}`:''}</td></tr>`:''}
     ${d.voucher?'<tr><td>Keterangan</td><td>Durasi terjeda saat kamu keluar atau 10 menit tidak ada aktivitas. Kode yang sama bisa dipakai masuk lagi selama sisa waktu masih ada.</td></tr>':`<tr><td>Kedaluwarsa</td><td>${esc(exp)}</td></tr>`}</table>`;
   }catch(e){billingBox.textContent=e.message}
-  if(me.admin){adminBox.classList.remove('hidden');voucherAdminBox.classList.remove('hidden');loadUsers();loadVouchers()}
+  if(me.admin){adminBox.classList.remove('hidden');voucherAdminBox.classList.remove('hidden');usageAdminBox.classList.remove('hidden');loadUsers();loadVouchers();loadUsage()}
+}
+function usageCells(u){
+  u=u||{};
+  return `<td>${u.chat||0}</td><td>${u.image||0}</td><td>${u.video||0}</td><td>${u.render||0}</td><td><b>${u.total||0}</b></td>`;
+}
+function fmtLastUsed(ts){
+  return ts?new Date(ts*1000).toLocaleString('id-ID'):'-';
+}
+async function loadUsage(){
+  try{const d=await api('/api/admin/usage');
+    const t=d.totals||{};
+    let html=`<p>Total keseluruhan: <b>${t.total||0}</b> pemakaian (chat ${t.chat||0}, gambar ${t.image||0}, video ${t.video||0}, render ${t.render||0}, analisa AI ${t.storyboard_ai||0}).</p>`;
+    if(!d.vouchers.length){html+='<p class="muted">Belum ada voucher.</p>'}
+    else{
+      html+='<div style="overflow-x:auto"><table><tr><th>Kode</th><th>Catatan</th><th>Status</th><th>Sisa</th><th>Chat</th><th>Gambar</th><th>Video</th><th>Render</th><th>Total</th><th>Terakhir dipakai</th></tr>'+
+      d.vouchers.map(v=>`<tr><td><b style="letter-spacing:1px">${esc(v.code)}</b></td><td>${esc(v.note||'-')}</td>
+        <td>${esc(VOUCHER_STATUS[v.status]||v.status)}</td>
+        <td>${['active','paused','unused'].includes(v.status)?fmtRemaining(v.remaining_seconds):'-'}</td>
+        ${usageCells(v.usage)}<td>${esc(fmtLastUsed(v.usage&&v.usage.last_used_at))}</td></tr>`).join('')+'</table></div>';
+    }
+    if(d.others&&d.others.length){
+      html+='<h4>Pemakaian Admin / Lainnya</h4><div style="overflow-x:auto"><table><tr><th>Pemilik</th><th>Chat</th><th>Gambar</th><th>Video</th><th>Render</th><th>Total</th><th>Terakhir dipakai</th></tr>'+
+      d.others.map(o=>`<tr><td>${esc(o.owner)}</td>${usageCells(o.usage)}<td>${esc(fmtLastUsed(o.usage&&o.usage.last_used_at))}</td></tr>`).join('')+'</table></div>';
+    }
+    usageBox.innerHTML=html;
+  }catch(e){usageBox.textContent=e.message}
 }
 const VOUCHER_STATUS={unused:'belum dipakai',active:'aktif',paused:'terjeda',expired:'habis',revoked:'dicabut'};
 async function loadVouchers(){

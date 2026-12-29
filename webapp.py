@@ -44,6 +44,7 @@ USERS_FILE = os.path.join(DATA_DIR, "web_users.json")
 CHATS_FILE = os.path.join(DATA_DIR, "web_chats.json")
 VOUCHERS_FILE = os.path.join(DATA_DIR, "web_vouchers.json")
 HISTORY_FILE = os.path.join(DATA_DIR, "web_history.json")
+USAGE_FILE = os.path.join(DATA_DIR, "web_usage.json")
 NOTIFICATIONS_FILE = os.path.join(DATA_DIR, "web_notifications.json")
 BOOT_MARKER_FILE = os.path.join(DATA_DIR, "web_boot_marker.json")
 CHAT_FILES_DIR = os.path.join(DATA_DIR, "chat_files")
@@ -250,6 +251,144 @@ def touch_voucher_session(sess: dict) -> tuple[dict | None, str]:
                 save_vouchers(vouchers)
             state = voucher_state(v, now)
         return public_voucher(v), state
+
+
+# --------------------------------------------------------------------------
+# Billing pemakaian: laporan pemakaian per voucher/pemilik
+# Event dicatat saat request diterima / job dimulai. Pencatatan tidak
+# boleh menggagalkan fitur utama (semua dibungkus try/except).
+# --------------------------------------------------------------------------
+USAGE_KINDS = ("chat", "image", "video", "storyboard_render",
+               "narration_render", "storyboard_ai")
+
+
+def load_usage() -> list:
+    data = _load_json(USAGE_FILE, [])
+    return data if isinstance(data, list) else []
+
+
+def save_usage(events: list) -> None:
+    _save_json(USAGE_FILE, events)  # chmod 600 via _save_json
+
+
+def record_usage(owner, kind: str, label: str = "", key: str | None = None,
+                 ts: float | None = None, source: str = "live") -> bool:
+    """Catat satu event pemakaian. Idempotent bila key diberikan."""
+    try:
+        if not owner or kind not in USAGE_KINDS:
+            return False
+        with _LOCK:
+            events = load_usage()
+            if key and any(e.get("key") == key for e in events):
+                return False
+            events.append({
+                "id": secrets.token_hex(8),
+                "key": key,
+                "owner": str(owner),
+                "kind": kind,
+                "label": str(label or "")[:120],
+                "ts": int(ts or time.time()),
+                "source": source,
+            })
+            save_usage(events)
+        return True
+    except Exception:
+        log.exception("gagal mencatat pemakaian")
+        return False
+
+
+def _usage_backfill_events() -> list:
+    """Event lama dari Riwayat Hasil + proyek storyboard/narasi selesai."""
+    out = []
+    for h in _load_json(HISTORY_FILE, []) or []:
+        if not isinstance(h, dict) or h.get("kind") not in ("image", "video"):
+            continue
+        out.append({
+            "owner": h.get("owner") or WEB_ADMIN_USERNAME,
+            "kind": h["kind"],
+            "label": str(h.get("prompt") or "")[:80],
+            "key": f"hist:{h.get('task_id') or h.get('id')}",
+            "ts": h.get("created_at") or h.get("completed_at"),
+        })
+    try:
+        import storyboard as _sb
+        for sb in _sb.list_storyboards():
+            owner = sb.get("owner") or WEB_ADMIN_USERNAME
+            for ep in sb.get("episodes") or []:
+                if ep.get("status") != "done":
+                    continue
+                out.append({
+                    "owner": owner, "kind": "storyboard_render",
+                    "label": f"{sb.get('title') or ''} Ep {ep.get('num')}",
+                    "key": f"sb:{sb.get('id')}:{ep.get('num')}:"
+                           f"{ep.get('task_id') or ep.get('media_filename') or ''}",
+                    "ts": sb.get("updated_at") or sb.get("created_at"),
+                })
+    except Exception:
+        log.exception("backfill storyboard gagal")
+    try:
+        import narration_studio as _nar
+        for proj in _nar.list_projects():
+            owner = proj.get("owner") or WEB_ADMIN_USERNAME
+            for seg in proj.get("segments") or []:
+                if seg.get("status") != "done":
+                    continue
+                out.append({
+                    "owner": owner, "kind": "narration_render",
+                    "label": f"{proj.get('title') or ''} Segmen {seg.get('num')}",
+                    "key": f"nar:{proj.get('id')}:{seg.get('num')}:"
+                           f"{seg.get('task_id') or seg.get('raw_filename') or ''}",
+                    "ts": proj.get("updated_at") or proj.get("created_at"),
+                })
+    except Exception:
+        log.exception("backfill narasi gagal")
+    return out
+
+
+def ensure_usage_backfill() -> int:
+    """Masukkan event lama yang belum tercatat. Return jumlah baru."""
+    try:
+        with _LOCK:
+            events = load_usage()
+            known = {e.get("key") for e in events if e.get("key")}
+            added = 0
+            for ev in _usage_backfill_events():
+                if ev["key"] in known:
+                    continue
+                known.add(ev["key"])
+                events.append({
+                    "id": secrets.token_hex(8), "key": ev["key"],
+                    "owner": str(ev["owner"]), "kind": ev["kind"],
+                    "label": str(ev.get("label") or "")[:120],
+                    "ts": int(ev.get("ts") or time.time()),
+                    "source": "backfill",
+                })
+                added += 1
+            if added:
+                save_usage(events)
+            return added
+    except Exception:
+        log.exception("backfill pemakaian gagal")
+        return 0
+
+
+def usage_summary(owner: str | None = None) -> dict:
+    """Ringkasan jumlah per jenis; owner=None berarti semua pemilik."""
+    ensure_usage_backfill()
+    counts = {k: 0 for k in USAGE_KINDS}
+    last = None
+    for e in load_usage():
+        if owner is not None and e.get("owner") != owner:
+            continue
+        if e.get("kind") in counts:
+            counts[e["kind"]] += 1
+        ts = e.get("ts") or 0
+        if last is None or ts > last:
+            last = ts
+    counts["render"] = counts["storyboard_render"] + counts["narration_render"]
+    counts["total"] = sum(counts[k] for k in USAGE_KINDS)
+    counts["last_used_at"] = last
+    return counts
 
 
 def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
@@ -705,7 +844,8 @@ def billing(sess: dict = Depends(require_login)):
     if sess.get("admin"):
         return {"username": sess.get("u", WEB_ADMIN_USERNAME),
                 "status": "active", "permanent": True,
-                "remaining_seconds": None}
+                "remaining_seconds": None,
+                "usage": usage_summary(sess.get("u", WEB_ADMIN_USERNAME))}
     if sess.get("voucher"):
         pv, state = touch_voucher_session(sess)
         if not pv:
@@ -717,12 +857,15 @@ def billing(sess: dict = Depends(require_login)):
                 "permanent": pv["permanent"],
                 "remaining_seconds": pv["remaining_seconds"],
                 "expires_at": pv["expires_at"], "preset": pv["preset"],
-                "redeemed_at": pv["redeemed_at"]}
+                "redeemed_at": pv["redeemed_at"],
+                "usage": usage_summary(sess.get("u"))}
     with _LOCK:
         user = load_users().get(sess.get("u", ""))
     if not user:
         raise HTTPException(404, "User tidak ditemukan")
-    return public_user(sess["u"], user)
+    out = public_user(sess["u"], user)
+    out["usage"] = usage_summary(sess.get("u"))
+    return out
 
 
 
@@ -799,6 +942,63 @@ def admin_vouchers(_: dict = Depends(require_admin)):
     items = [public_voucher(v) for v in vouchers]
     items.sort(key=lambda x: x.get("created_at") or 0, reverse=True)
     return {"vouchers": items}
+
+
+@app.get("/api/admin/usage")
+def admin_usage(_: dict = Depends(require_admin)):
+    """Laporan pemakaian per voucher + total keseluruhan (admin saja)."""
+    ensure_usage_backfill()
+    events = load_usage()
+    by_owner: dict[str, list] = {}
+    for e in events:
+        by_owner.setdefault(str(e.get("owner") or ""), []).append(e)
+
+    def summarize(owner: str) -> dict:
+        counts = {k: 0 for k in USAGE_KINDS}
+        last = None
+        for e in by_owner.get(owner, []):
+            if e.get("kind") in counts:
+                counts[e["kind"]] += 1
+            ts = e.get("ts") or 0
+            if last is None or ts > last:
+                last = ts
+        counts["render"] = (counts["storyboard_render"]
+                            + counts["narration_render"])
+        counts["total"] = sum(counts[k] for k in USAGE_KINDS)
+        counts["last_used_at"] = last
+        return counts
+
+    with _LOCK:
+        vouchers = load_vouchers_migrated()
+    rows = []
+    seen_owners = set()
+    for v in vouchers:
+        pv = public_voucher(v)
+        owner = f"voucher:{pv['id']}"
+        seen_owners.add(owner)
+        rows.append({**pv, "owner": owner, "usage": summarize(owner)})
+    # Pemilik non-voucher yang punya pemakaian (admin/user lama)
+    others = [{"owner": o, "usage": summarize(o)}
+              for o in sorted(by_owner) if o not in seen_owners]
+    rows.sort(key=lambda r: (r["usage"]["last_used_at"] or 0,
+                             r.get("created_at") or 0), reverse=True)
+    return {"vouchers": rows, "others": others,
+            "totals": summarize_all(events)}
+
+
+def summarize_all(events: list) -> dict:
+    counts = {k: 0 for k in USAGE_KINDS}
+    last = None
+    for e in events:
+        if e.get("kind") in counts:
+            counts[e["kind"]] += 1
+        ts = e.get("ts") or 0
+        if last is None or ts > last:
+            last = ts
+    counts["render"] = counts["storyboard_render"] + counts["narration_render"]
+    counts["total"] = sum(counts[k] for k in USAGE_KINDS)
+    counts["last_used_at"] = last
+    return counts
 
 
 class VoucherCreateIn(BaseModel):
@@ -1032,6 +1232,7 @@ def chat(req: ChatIn, sess: dict = Depends(require_approved)):
     if len(message) > 8000:
         raise HTTPException(400, "Pesan terlalu panjang (maks 8000 karakter)")
     ensure_account_available()
+    record_usage(sess.get("u"), "chat", message[:80])
     with _LOCK:
         history = _load_chats().get(sess["u"], [])[-20:]
     messages = [{"role": "system", "content": CHAT_SYSTEM_PROMPT}]
@@ -1549,6 +1750,8 @@ async def create_image(prompt: str = Form(...),
     if refs:
         payload["images"] = refs
     data = api_call("POST", "/v1/images/tasks", timeout=60, json=payload)
+    record_usage(sess.get("u"), "image", prompt[:80],
+                 key=f"hist:{data.get('task_id') or data.get('id')}")
     history_record_start(sess["u"], "image", prompt,
                          data.get("task_id") or data.get("id"))
     return {"task_id": data.get("task_id") or data.get("id"),
@@ -1592,6 +1795,8 @@ async def create_video(prompt: str = Form(...),
     if refs:
         payload["images"] = refs
     data = api_call("POST", "/v1/videos", timeout=60, json=payload)
+    record_usage(sess.get("u"), "video", prompt[:80],
+                 key=f"hist:{data.get('task_id') or data.get('id')}")
     history_record_start(sess["u"], "video", prompt,
                          data.get("task_id") or data.get("id"))
     return {"task_id": data.get("task_id") or data.get("id"),
@@ -2422,6 +2627,8 @@ def storyboard_create(req: StoryboardCreateIn,
             _job_update(job, f"Storyboard “{sb.get('title')}” siap.", 100)
             return {"storyboard": _public_storyboard(sb)}
 
+        record_usage(sess.get("u"), "storyboard_ai",
+                     ("AI: " + req.premise.strip())[:80])
         return start_job("storyboard_ai", "Buat Storyboard dengan AI", work,
                          owner=sess.get("u"),
                          context={"page": "storyboard"})
@@ -2490,6 +2697,8 @@ async def storyboard_upload_txt(
             f"episode tersusun dan siap dirender.{truncated_note}", 100)
         return {"storyboard": _public_storyboard(sb)}
 
+    record_usage(sess.get("u"), "storyboard_ai",
+                 ("TXT: " + (title_hint or filename))[:80])
     return start_job("storyboard_txt", "Analisa Storyboard dari File TXT", work,
                      owner=sess.get("u"), context={"page": "storyboard"})
 
@@ -2644,6 +2853,10 @@ def _render_sb_episode(sb_id: str, ep_num: int, job: dict) -> bool:
         def _save_tid(tid):
             ep["task_id"] = tid
             storyboard.save_storyboard(sb)
+            record_usage(sb.get("owner") or WEB_ADMIN_USERNAME,
+                         "storyboard_render",
+                         f"{sb.get('title') or ''} Ep {ep_num}",
+                         key=f"sb:{sb_id}:{ep_num}:{tid}")
 
         st = _run_video_payload(payload, job, f"Episode {ep_num}", _save_tid)
         # Kunci akun yang berhasil merender sebagai akun storyboard ini,
@@ -3019,6 +3232,10 @@ def _render_nar_segment(proj_id: str, seg_num: int, job: dict) -> bool:
         def _save_tid(tid):
             seg["task_id"] = tid
             narration_studio.save_project(proj)
+            record_usage(proj.get("owner") or WEB_ADMIN_USERNAME,
+                         "narration_render",
+                         f"{proj.get('title') or ''} Segmen {seg_num}",
+                         key=f"nar:{proj_id}:{seg_num}:{tid}")
 
         st = _run_video_payload(payload, job, f"Segmen {seg_num}", _save_tid)
         raw_fn = _media_filename_from_task(st)

@@ -80,6 +80,7 @@ data/web_proxies.json
 data/web_gdrive.json
 data/web_vouchers.json
 data/web_history.json
+data/web_usage.json
 data/web_notifications.json
 data/web_boot_marker.json
 data/chat_files/
