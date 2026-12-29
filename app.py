@@ -751,6 +751,9 @@ class VideoRequest(BaseModel):
     image_url: Any = None
     reference_image: str | None = None
     preferred_account_id: str | None = None
+    # "character": gambar hanya referensi tokoh/gaya, BUKAN frame awal
+    # (mode Scene Baru storyboard). Kosong = perilaku lama (frame pertama).
+    reference_mode: str | None = None
 
 
 class ChatMessage(BaseModel):
@@ -1312,7 +1315,15 @@ def build_video_prompt(r: VideoRequest, kinds: list[str] | None = None) -> str:
     refs = _video_references(r)
     has_ref = bool(refs)
     kinds = kinds or ["image"] * len(refs)
-    if any(k != "image" for k in kinds):
+    if (r.reference_mode or "").strip().lower() == "character" and refs:
+        reference_instruction = (
+            f"Buat video scene BARU berdasarkan {len(refs)} gambar referensi yang saya unggah "
+            f"({_reference_legend(kinds)}). Gambar referensi HANYA untuk identitas "
+            "tokoh (wajah, rambut, pakaian) dan gaya visual: JANGAN jadikan gambar "
+            "referensi mana pun sebagai frame pertama/frame awal detik ke-0, jangan "
+            "tiru komposisi, latar, atau pose gambar referensi; mulai dari adegan "
+            "baru sesuai prompt, jangan pakai gambar lama")
+    elif any(k != "image" for k in kinds):
         reference_instruction = (
             f"Buat video berdasarkan materi referensi yang saya unggah ({_describe_kinds(kinds)}) "
             f"({_reference_legend(kinds)}; hanya gunakan lampiran yang baru diunggah ini, jangan pakai materi lama)")

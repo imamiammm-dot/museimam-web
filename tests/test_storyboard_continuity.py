@@ -52,4 +52,17 @@ with tempfile.TemporaryDirectory() as home:
                    "Bima menemukan kucing", "Halo kucing"):
         assert needle in payload["prompt"], needle
     print("PASS: paket kontinuitas lengkap ikut terkirim ke akun mana pun")
+
+    # Scene Baru: referensi hanya identitas tokoh, bukan frame awal.
+    p = app.build_video_prompt(app.VideoRequest(
+        prompt="@Image1 scene baru", images=["a", "b"],
+        reference_mode="character", aspect_ratio="9:16", duration=10),
+        ["image", "image"])
+    assert "JANGAN jadikan gambar referensi mana pun sebagai frame pertama" in p
+    assert "gambar pertama sebagai frame awal" not in p
+    # Tanpa reference_mode perilaku lama tetap: gambar = frame pertama.
+    p2 = app.build_video_prompt(app.VideoRequest(
+        prompt="x", images=["a"], aspect_ratio="9:16", duration=10), ["image"])
+    assert "frame pertama" in p2
+    print("PASS: referensi karakter scene baru bukan frame awal")
 print("ALL PASS")

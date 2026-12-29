@@ -320,8 +320,10 @@ def generate_storyboard_via_muse(
         "id": _new_sb_id(),
         "owner_id": int(owner_id) if owner_id is not None else None,
         "title": str(parsed.get("title") or premise[:50]).strip()[:80],
-        "style": (f"{chosen_style}. " if chosen_style else "")
-                 + str(parsed.get("style") or "Sinematik, detail tinggi").strip(),
+        # Gaya pilihan pengguna tidak ditimpa style usulan AI yang bisa
+        # bertentangan (mis. tag 3D CGI saat pengguna memilih realistis).
+        "style": chosen_style or str(
+            parsed.get("style") or "Sinematik, detail tinggi").strip(),
         "video_style": video_style.strip(),
         "genre": genre.strip(),
         "characters": str(parsed.get("characters") or "").strip(),
@@ -643,12 +645,14 @@ def build_episode_payload(sb: dict, ep_num: int, transition_override: str | None
     trans = transition_override or sb.get("transition") or "new"
 
     ctx_parts = [f"Serial: {sb.get('title')} (Episode {ep_num}/{len(episodes)}: {ep.get('title')})"]
-    if sb.get("style"):
+    if sb.get("video_style"):
+        # Pilihan jenis video pengguna yang berkuasa; field style lama bisa
+        # berisi tag bertentangan (mis. [3D CGI...] padahal realistis).
+        ctx_parts.append(f"Gaya/jenis video WAJIB: {sb['video_style']}")
+    elif sb.get("style"):
         ctx_parts.append(f"Gaya visual tetap: {sb['style']}")
     if sb.get("characters"):
         ctx_parts.append(f"Karakter tetap: {sb['characters']}")
-    if sb.get("video_style"):
-        ctx_parts.append(f"Gaya/jenis video: {sb['video_style']}")
     if sb.get("genre"):
         ctx_parts.append(f"Genre: {sb['genre']}")
     # Paket kontinuitas: semua data episode sebelumnya ikut dikirim, jadi
@@ -702,8 +706,10 @@ def build_episode_payload(sb: dict, ep_num: int, transition_override: str | None
         auto_refs: list[str] = []
         done_eps = [e for e in episodes
                     if e.get("num", 0) < ep_num and e.get("media_filename")]
-        for src_ep, at in ((done_eps[0], 1.0) if done_eps else (None, 0),
-                           (prev_ep, 1.0)):
+        # Episode sebelumnya dulu, baru episode pertama: frame Ep1 tidak
+        # lagi selalu jadi @Image1 di semua episode.
+        for src_ep, at in ((prev_ep, 1.0),
+                           (done_eps[0], 1.0) if done_eps else (None, 0)):
             if not src_ep or not src_ep.get("media_filename"):
                 continue
             fpath = os.path.join(CFG.media_dir, src_ep["media_filename"])
@@ -711,13 +717,20 @@ def build_episode_payload(sb: dict, ep_num: int, transition_override: str | None
                 frame = _extract_frame_data_url(fpath, at)
                 if frame and frame not in auto_refs:
                     auto_refs.append(frame)
-        imgs = (auto_refs + ref_imgs)[:4]
+        # Foto karakter manual pengguna paling prioritas.
+        imgs = (ref_imgs + auto_refs)[:4]
         if imgs:
             payload["images"] = imgs
+            # Scene Baru: referensi hanya identitas tokoh/gaya, bukan
+            # frame awal. Tanpa ini app.py memaksa @Image1 jadi frame
+            # pertama sehingga semua episode mulai dari gambar yang sama.
+            payload["reference_mode"] = "character"
             ctx_parts.append(
-                "Gambar referensi adalah frame episode sebelumnya dari serial "
-                "ini: pertahankan persis wajah, rambut, pakaian, dan gaya "
-                "visual tokoh seperti di gambar referensi, jangan ganti orang")
+                "@Image1 dan gambar referensi lain HANYA referensi identitas "
+                "tokoh/gaya dari episode sebelumnya: pertahankan persis wajah, "
+                "rambut, pakaian, dan gaya visual tokoh, jangan ganti orang. "
+                "JANGAN jadikan gambar referensi sebagai frame awal; ini "
+                "scene baru, mulai dari adegan episode ini")
 
     if sb.get("pinned_account_id"):
         # Kunci 1 akun per storyboard selama akun itu sehat.
