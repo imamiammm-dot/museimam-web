@@ -141,6 +141,10 @@ class MuseCancelledError(MuseGenerationError):
 
 class MuseSlideVideoError(MuseGenerationError):
     """Hasil video terdeteksi cuma gambar slide/diam (dugaan blokir region)."""
+
+
+class MuseShortVideoError(MuseGenerationError):
+    """Hasil video jauh lebih pendek dari durasi yang diminta."""
 log.setLevel(logging.INFO)
 if not log.handlers:
     _h = logging.StreamHandler(sys.stdout)
@@ -1708,9 +1712,10 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
             busy = isinstance(last_exc, MuseServiceBusyError)
             region_hit = _is_region_restricted_error(last_exc)
             slide_hit = isinstance(last_exc, MuseSlideVideoError)
+            short_hit = isinstance(last_exc, MuseShortVideoError)
             quota7d_hit = _is_video_quota_7d_error(last_exc)
             quota_hit = (isinstance(last_exc, MuseQuotaExhaustedError)
-                         or region_hit or slide_hit or quota7d_hit)
+                         or region_hit or slide_hit or quota7d_hit or short_hit)
             if busy:
                 first_busy = first_busy or last_exc
             if busy and busy_used < BUSY_RETRIES:
@@ -1798,6 +1803,20 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
                             f"(skor gerak {motion.get('median_mad')}, "
                             f"frame identik {motion.get('identical_frac')}), "
                             "diduga akun kena batasan region")
+                if kind == "video" and os.environ.get("MUSE2API_DURATION_QC", "1") != "0":
+                    m = re.search(r"durasi tepat (\d+) detik", prompt or "")
+                    if m:
+                        qc_path = res.get("path") or os.path.join(
+                            CFG.media_dir, res.get("filename") or "")
+                        dq = video_qc.duration_qc(qc_path, int(m.group(1)))
+                        res["duration_qc"] = dq
+                        log.info("【QC durasi】akun %s diminta=%ss hasil=%ss kependekan=%s",
+                                 cur_acc["id"], dq.get("requested"),
+                                 dq.get("actual"), dq.get("too_short"))
+                        if dq.get("too_short"):
+                            raise MuseShortVideoError(
+                                f"Hasil video cuma {dq.get('actual'):.0f} detik, "
+                                f"padahal diminta {dq.get('requested')} detik")
                 store.mark(cur_acc["id"], True, "")
                 if kind == "video":
                     store.record_video_success(cur_acc["id"])
@@ -1855,6 +1874,15 @@ def _record_generation_failure(cur_acc: dict, exc: Exception, kind: str = "video
         if kind == "video":
             store.mark_video_cooldown(cur_acc["id"], msg, mode="quota")
         store.mark(cur_acc["id"], True, msg)
+        try:
+            engine.reset_thread()
+        except Exception:
+            pass
+        return exc
+    if isinstance(exc, MuseShortVideoError):
+        # Kependekan bukan salah akun (bukan blokir region): jangan tandai
+        # saran hapus/cooldown, cukup reset thread dan retry akun lain.
+        store.mark(cur_acc["id"], True, "")
         try:
             engine.reset_thread()
         except Exception:

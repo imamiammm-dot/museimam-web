@@ -712,9 +712,9 @@ def build_episode_payload(sb: dict, ep_num: int, transition_override: str | None
             payload["video_mode"] = "extend"
             if ref_imgs:
                 payload["images"] = ref_imgs[:3]
-                ctx_parts.append("Pertahankan penampilan tokoh sesuai @Image1 dan lanjutkan mulus dari akhir @Video1")
+                ctx_parts.append(f"Pertahankan penampilan tokoh sesuai @Image1 dan lanjutkan mulus dari akhir @Video1. Durasi video BARU ini tepat {payload['duration']} detik penuh, tidak termasuk @Video1, jangan dipersingkat")
             else:
-                ctx_parts.append("Lanjutkan adegan secara mulus dari detik terakhir @Video1")
+                ctx_parts.append(f"Lanjutkan adegan secara mulus dari detik terakhir @Video1. Durasi video BARU ini tepat {payload['duration']} detik penuh, tidak termasuk @Video1, jangan dipersingkat")
     elif trans == "lastframe" and prev_file and os.path.isfile(prev_file):
         frame_url = _extract_last_frame_data_url(prev_file)
         imgs = ([frame_url] if frame_url else []) + ref_imgs
