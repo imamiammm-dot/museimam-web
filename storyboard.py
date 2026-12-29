@@ -630,7 +630,10 @@ def _extract_last_frame_data_url(video_path: str) -> str | None:
 def _video_to_ref_data_url(video_path: str) -> str | None:
     if not os.path.isfile(video_path):
         return None
-    if os.path.getsize(video_path) <= MAX_REF_VIDEO_BYTES:
+    # Video utuh yang besar (mis. 28 MB) membuat unggahan referensi gagal
+    # terkirim; hanya kirim utuh bila kecil, selain itu potong 12 detik
+    # terakhir di bawah.
+    if os.path.getsize(video_path) <= 8 * 1024 * 1024:
         return _file_to_data_url(video_path, "video/mp4")
     if not shutil.which("ffmpeg"):
         return None
@@ -640,8 +643,10 @@ def _video_to_ref_data_url(video_path: str) -> str | None:
         subprocess.run(
             [
                 "ffmpeg", "-y", "-sseof", "-12", "-i", video_path,
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
-                "-c:a", "aac", "-b:a", "96k", out_mp4,
+                "-vf", "scale='min(720,iw)':-2",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "30",
+                "-maxrate", "2500k", "-bufsize", "5000k",
+                "-c:a", "aac", "-b:a", "64k", out_mp4,
             ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
