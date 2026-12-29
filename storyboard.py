@@ -253,6 +253,17 @@ def generate_storyboard_via_muse(
             f"Gaya/jenis video WAJIB: {video_style.strip()}. Seluruh episode, "
             "prompt visual, pencahayaan, dan gerakan kamera harus konsisten "
             "dengan gaya ini, dan field \"style\" harus menyebutkannya.")
+    if "story telling" in video_style.strip().lower():
+        arahan.append(
+            "Format STORY TELLING NARASI WAJIB: cerita disampaikan suara pencerita "
+            "(voiceover narator) yang sama di semua episode, visual hanya mengilustrasikan "
+            "isi narasi. Tiap episode WAJIB punya field \"dialog\" berisi teks narasi "
+            "pencerita yang diucapkan persis (cukup untuk durasi klip, kira-kira "
+            "2-3 kata per detik), dan prompt visualnya menggambarkan adegan ilustrasi "
+            "narasi itu TANPA dialog tokoh dan tanpa lip-sync. Episode pertama dibuka "
+            "hook yang menarik, episode terakhir ditutup kesimpulan/pesan cerita. "
+            "Field \"characters\" juga mendeskripsikan suara narator (mis. suara pria/"
+            "wanita dewasa, hangat, jelas) agar konsisten.")
     if genre.strip():
         arahan.append(f"Genre cerita WAJIB: {genre.strip()}, sesuaikan alur, dialog, dan suasana dengannya.")
     if style_custom.strip():
@@ -308,6 +319,7 @@ def generate_storyboard_via_muse(
                 "title": str(item.get("title") or f"Episode {idx}").strip()[:80],
                 "prompt": p,
                 "summary": str(item.get("summary") or p[:140]).strip(),
+                "dialog": str(item.get("dialog") or "").strip(),
                 "status": "pending",
                 "task_id": "",
                 "media_filename": "",
@@ -474,6 +486,7 @@ def analyze_txt_storyboard(
                 "prompt": p,
                 "dialog": str(item.get("dialog") or "").strip(),
                 "summary": str(item.get("summary") or p[:140]).strip(),
+                "dialog": str(item.get("dialog") or "").strip(),
                 "duration": ep_dur,
                 "status": "pending",
                 "task_id": "",
@@ -683,6 +696,12 @@ def build_episode_payload(sb: dict, ep_num: int, transition_override: str | None
         ctx_parts.append(f"Karakter tetap: {sb['characters']}")
     if sb.get("genre"):
         ctx_parts.append(f"Genre: {sb['genre']}")
+    if "story telling" in str(sb.get("video_style") or "").lower():
+        ctx_parts.append(
+            "Format story telling narasi: suara pencerita (voiceover narator) yang "
+            "sama seperti episode sebelumnya mengucapkan teks narasi/dialog episode "
+            "ini dengan jelas; visual mengilustrasikan narasi, tokoh tidak berdialog "
+            "dan tidak lip-sync")
     # Paket kontinuitas: semua data episode sebelumnya ikut dikirim, jadi
     # akun pengganti pun punya konteks lengkap dan hasil tidak melenceng.
     prev_done = [e for e in episodes
