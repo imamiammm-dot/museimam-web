@@ -25,6 +25,21 @@ def test_classify_slow_normal_video_is_not_slide():
     assert classify_motion([])["slide"] is False
 
 
+def test_classify_slow_slide_is_slide_but_kulkas_ep10_is_not():
+    # Dinasti Tang ep4/5: slide bergerak pelan — median 0.401/0.499,
+    # low 0.627/0.503, tapi fraksi MAD<1.0 0.931/0.890.
+    tang_like = [0.4] * 55 + [0.8] * 35 + [2.0] * 10
+    out = classify_motion(tang_like)
+    assert out["slide"] is True, out
+    assert out["below1_frac"] >= 0.85, out
+    # Kulkas Mogok ep10 (sah, paling lambat): median 0.457, low 0.545,
+    # tapi fraksi MAD<1.0 hanya 0.681 — tidak boleh tertangkap.
+    kulkas10_like = [0.4] * 55 + [0.8] * 13 + [1.2] * 32
+    out = classify_motion(kulkas10_like)
+    assert out["slide"] is False, out
+    assert out["below1_frac"] < 0.85, out
+
+
 def _ffmpeg(args):
     subprocess.run(["ffmpeg", "-v", "error", "-y", *args],
                    check=True, capture_output=True, timeout=120)

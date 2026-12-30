@@ -24,21 +24,35 @@ def classify_motion(diffs: list[float]) -> dict:
     slideshow gambar diam) punya mayoritas frame nyaris identik. Ambang
     konservatif agar video normal yang lambat tidak false-positive:
     episode normal paling lambat yang terukur (Kulkas Mogok ep10) median
-    MAD ~0.55 dan fraksi frame identik <0.25, sedangkan slide diam
-    fraksi identiknya >0.9.
+    MAD 0.457, fraksi frame identik 0.189, low (<0.5) 0.545, dan fraksi
+    frame MAD<1.0 hanya 0.681, sedangkan slide diam fraksi identiknya
+    >0.9.
+
+    Ada juga slide "bergerak pelan" (Dinasti Tang ep4/5, 2026-12-30):
+    gambar nyaris diam dengan gerak kamera/zoom sangat halus, median
+    MAD 0.401/0.499 dan low 0.627/0.503 sehingga lolos ambang lama,
+    tetapi fraksi frame MAD<1.0 sangat tinggi (0.931/0.890) — hampir
+    tidak ada frame yang benar-benar bergerak. Kombinasi median<0.6 +
+    low>=0.5 + below1>=0.85 menangkapnya tanpa menyentuh Kulkas ep10
+    (below1 0.681) maupun episode normal lain (below1 <=0.38).
     """
     if not diffs:
         return {"slide": False, "score": None, "median_mad": None,
-                "identical_frac": None, "low_frac": None, "samples": 0}
+                "identical_frac": None, "low_frac": None,
+                "below1_frac": None, "samples": 0}
     ordered = sorted(diffs)
     median = ordered[len(ordered) // 2]
     identical = sum(1 for d in diffs if d < 0.08) / len(diffs)
     low = sum(1 for d in diffs if d < 0.5) / len(diffs)
-    slide = identical >= 0.55 or (median < 0.12 and low >= 0.90)
+    below1 = sum(1 for d in diffs if d < 1.0) / len(diffs)
+    slide = (identical >= 0.55
+             or (median < 0.12 and low >= 0.90)
+             or (median < 0.6 and low >= 0.5 and below1 >= 0.85))
     return {"slide": bool(slide), "score": round(float(median), 3),
             "median_mad": round(float(median), 3),
             "identical_frac": round(identical, 3),
-            "low_frac": round(low, 3), "samples": len(diffs)}
+            "low_frac": round(low, 3),
+            "below1_frac": round(below1, 3), "samples": len(diffs)}
 
 
 def motion_qc(clip_path: str, timeout: int = 120) -> dict:
@@ -48,7 +62,8 @@ def motion_qc(clip_path: str, timeout: int = 120) -> dict:
     agar generate tidak ikut gagal karena QC.
     """
     result = {"slide": False, "score": None, "median_mad": None,
-              "identical_frac": None, "low_frac": None, "samples": 0}
+              "identical_frac": None, "low_frac": None,
+              "below1_frac": None, "samples": 0}
     if not os.path.isfile(clip_path) or not shutil.which("ffmpeg"):
         return result
     width, height = 96, 54
