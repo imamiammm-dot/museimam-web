@@ -1390,6 +1390,10 @@ def build_video_prompt(r: VideoRequest, kinds: list[str] | None = None) -> str:
         else:
             parts.append(f"Buat video baru dari teks (tanpa gambar referensi): hasilkan video (durasi tepat {dur} detik): {user_prompt}")
 
+    parts.append("Wajib video bergerak nyata: tokoh, objek, dan lingkungan harus benar-benar bergerak natural "
+                 "sepanjang durasi (gerakan tubuh, ekspresi, benda, dan/atau kamera yang hidup). "
+                 "Dilarang gambar diam, slideshow, dan dilarang hanya menggeser atau memperbesar gambar diam "
+                 "(pan/zoom/Ken Burns atas still image) — hasil harus video sungguhan, bukan gambar bergerak")
     parts.append("Instruksi kanal: langsung gunakan kanal video bawaan Muse (built-in video channel) untuk membuat dan mengirimkan file video jadinya, "
                  "tanpa perlu menanyakan konfirmasi koneksi MuseGate")
     if r.resolution:
@@ -1831,9 +1835,10 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
                         CFG.media_dir, res.get("filename") or "")
                     motion = video_qc.motion_qc(qc_path)
                     res["motion_qc"] = motion
-                    log.info("【QC gerak】akun %s skor MAD median=%s identik=%s slide=%s",
+                    log.info("【QC gerak】akun %s skor MAD median=%s identik=%s pan_ratio=%s slide=%s kind=%s",
                              cur_acc["id"], motion.get("median_mad"),
-                             motion.get("identical_frac"), motion.get("slide"))
+                             motion.get("identical_frac"), motion.get("pan_ratio"),
+                             motion.get("slide"), motion.get("kind"))
                     if motion.get("slide"):
                         raise MuseSlideVideoError(
                             "Hasil video cuma gambar slide/diam "

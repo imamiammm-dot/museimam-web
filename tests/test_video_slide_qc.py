@@ -7,7 +7,7 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from video_qc import classify_motion, motion_qc  # noqa: E402
+from video_qc import classify_motion, motion_qc, pan_ratio  # noqa: E402
 
 
 def test_classify_static_and_slideshow_are_slide():
@@ -40,6 +40,32 @@ def test_classify_slow_slide_is_slide_but_kulkas_ep10_is_not():
     assert out["below1_frac"] < 0.85, out
 
 
+def test_classify_sinyal_scene2_slow_slide_is_slide():
+    # Sinyal di Ufuk Timur scene 2 lama: median 0.437, low 0.573,
+    # below1 0.834 — lolos ambang lama 0.85, harus tertangkap di 0.80.
+    diffs = [0.4] * 57 + [0.8] * 26 + [1.5] * 17
+    out = classify_motion(diffs)
+    assert out["slide"] is True, out
+    # Kulkas ep10 tetap aman (below1 0.681).
+    kulkas10_like = [0.4] * 55 + [0.8] * 13 + [1.2] * 32
+    assert classify_motion(kulkas10_like)["slide"] is False
+
+
+def test_pan_ratio_detects_shifted_still_image():
+    import numpy as np
+    rng = np.random.default_rng(7)
+    base = rng.integers(0, 255, size=(54, 140)).astype(np.float32)
+    # gambar diam digeser 1 px per frame (pan Ken Burns)
+    frames = np.stack([base[:, i:i + 96] for i in range(40)])
+    out = pan_ratio(frames)
+    assert out["pan_ratio"] is not None and out["pan_ratio"] <= 0.45, out
+    assert out["pan_mad1"] >= 4.0, out
+    # gerak lokal acak tiap frame: tidak bisa dijelaskan satu geseran
+    noisy = rng.integers(0, 255, size=(40, 54, 96)).astype(np.float32)
+    out = pan_ratio(noisy)
+    assert out["pan_ratio"] > 0.45, out
+
+
 def _ffmpeg(args):
     subprocess.run(["ffmpeg", "-v", "error", "-y", *args],
                    check=True, capture_output=True, timeout=120)
@@ -60,3 +86,17 @@ def test_motion_qc_synthetic_files():
         out = motion_qc(moving)
         assert out["slide"] is False, out
         assert out["median_mad"] > 0.5, out
+
+        # gambar diam di-pan (Ken Burns): median MAD bisa normal,
+        # harus tertangkap lapis pan_ratio
+        kenburns = os.path.join(tmp, "kenburns.mp4")
+        still_png = os.path.join(tmp, "still.png")
+        _ffmpeg(["-f", "lavfi", "-i", "testsrc2=s=960x540:r=1:d=1",
+                 "-frames:v", "1", still_png])
+        _ffmpeg(["-loop", "1", "-i", still_png,
+                 "-vf", "crop=480:270:x='floor(n/2)':y=135,scale=320:180",
+                 "-frames:v", "192", "-r", "24",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", kenburns])
+        out = motion_qc(kenburns)
+        assert out["slide"] is True, out
+        assert out["kind"] == "ken_burns", out

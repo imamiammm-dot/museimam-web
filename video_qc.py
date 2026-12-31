@@ -35,6 +35,15 @@ def classify_motion(diffs: list[float]) -> dict:
     tidak ada frame yang benar-benar bergerak. Kombinasi median<0.6 +
     low>=0.5 + below1>=0.85 menangkapnya tanpa menyentuh Kulkas ep10
     (below1 0.681) maupun episode normal lain (below1 <=0.38).
+
+    Dilonggarkan ke below1>=0.80 pada 2026-12-31: "Sinyal di Ufuk
+    Timur" scene 2 lama (median 0.437, low 0.573, below1 0.834,
+    1,18 Mbps) lolos ambang 0.85 padahal cuma gambar nyaris diam.
+    Kalibrasi 56 episode bagus: yang median<0.6 dan low>=0.5 hanya
+    Kulkas ep10 (below1 0.681); episode bagus lambat lain median
+    >=0.633 atau low <=0.453, jadi 0.80 tetap aman dari false positive.
+    Gambar bergerak gaya Ken Burns (pan atas gambar diam, median bisa
+    >1) ditangkap terpisah oleh pan_ratio di motion_qc.
     """
     if not diffs:
         return {"slide": False, "score": None, "median_mad": None,
@@ -47,12 +56,81 @@ def classify_motion(diffs: list[float]) -> dict:
     below1 = sum(1 for d in diffs if d < 1.0) / len(diffs)
     slide = (identical >= 0.55
              or (median < 0.12 and low >= 0.90)
-             or (median < 0.6 and low >= 0.5 and below1 >= 0.85))
+             or (median < 0.6 and low >= 0.5 and below1 >= 0.80))
     return {"slide": bool(slide), "score": round(float(median), 3),
             "median_mad": round(float(median), 3),
             "identical_frac": round(identical, 3),
             "low_frac": round(low, 3),
             "below1_frac": round(below1, 3), "samples": len(diffs)}
+
+
+def pan_ratio(frames) -> dict:
+    """Deteksi gambar diam yang digeser (pan/Ken Burns), bukan video nyata.
+
+    frames: array numpy (n, h, w) grayscale berjarak 0,25 detik. Untuk
+    pasangan frame 1 detik apart, cari geseran integer terbaik (±4 px
+    pada 96x54) yang meminimalkan MAD. Gambar diam yang di-pan akan
+    nyaris sama persis setelah digeser balik: residual/base sangat
+    kecil. Video nyata punya gerak lokal beragam yang tidak bisa
+    dijelaskan satu geseran global, residual tetap besar.
+
+    Kalibrasi 2026-12-31 pada 42+ episode bagus vs kasus buruk
+    "Surat dari 1937" ep3 (gambar bergerak, median MAD 1,035 lolos QC
+    lama): ep3 pan_ratio 0,20 (mad1 15,1, residual 4,2), sedangkan
+    episode bagus terendah 0,63 (Dinasti Tang ep5) dan umumnya
+    >=0,79. Ambang slide: pan_ratio<=0,45 dan mad1>=4 (ada gerak
+    semu yang cukup besar untuk dijelaskan geseran).
+    """
+    out = {"pan_ratio": None, "pan_mad1": None, "pan_resid": None}
+    try:
+        import numpy as np
+        fr = np.asarray(frames, dtype=np.float32)
+        if fr.ndim != 3 or len(fr) < 12:
+            return out
+        h, w = fr.shape[1], fr.shape[2]
+        m = 8
+        a_all, b_all = fr[:-4], fr[4:]
+        mad1 = float(np.median(np.abs(b_all - a_all).mean(axis=(1, 2))))
+        ratios, resids = [], []
+        for i in range(0, len(a_all), 8):
+            a = a_all[i][m:h - m, m:w - m]
+            base = float(np.abs(b_all[i][m:h - m, m:w - m] - a).mean())
+            best = base
+            for dy in range(-4, 5):
+                for dx in range(-4, 5):
+                    cand = b_all[i][m + dy:h - m + dy, m + dx:w - m + dx]
+                    r = float(np.abs(cand - a).mean())
+                    if r < best:
+                        best = r
+            resids.append(best)
+            ratios.append(best / max(base, 0.01))
+        out = {"pan_ratio": round(float(np.median(ratios)), 3),
+               "pan_mad1": round(mad1, 3),
+               "pan_resid": round(float(np.median(resids)), 3)}
+    except Exception:
+        pass
+    return out
+
+
+def _pan_frames(clip_path: str, timeout: int = 60):
+    """Decode kecil 4 fps untuk pan_ratio; None bila gagal."""
+    width, height = 96, 54
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", clip_path,
+             "-vf", f"fps=4,scale={width}:{height},format=gray",
+             "-an", "-f", "rawvideo", "-"],
+            capture_output=True, timeout=timeout, check=False)
+        import numpy as np
+        raw = proc.stdout or b""
+        frame = width * height
+        count = len(raw) // frame
+        if count < 12:
+            return None
+        return np.frombuffer(raw[:count * frame], dtype=np.uint8).reshape(
+            count, height, width)
+    except Exception:
+        return None
 
 
 def motion_qc(clip_path: str, timeout: int = 120) -> dict:
@@ -63,7 +141,9 @@ def motion_qc(clip_path: str, timeout: int = 120) -> dict:
     """
     result = {"slide": False, "score": None, "median_mad": None,
               "identical_frac": None, "low_frac": None,
-              "below1_frac": None, "samples": 0}
+              "below1_frac": None, "samples": 0,
+              "pan_ratio": None, "pan_mad1": None, "pan_resid": None,
+              "kind": None}
     if not os.path.isfile(clip_path) or not shutil.which("ffmpeg"):
         return result
     width, height = 96, 54
@@ -93,7 +173,23 @@ def motion_qc(clip_path: str, timeout: int = 120) -> dict:
             if prev is not None:
                 diffs.append(sum(abs(a - b) for a, b in zip(cur, prev)) / frame)
             prev = cur
-    return classify_motion([float(d) for d in diffs])
+    result = classify_motion([float(d) for d in diffs])
+    result.update({"pan_ratio": None, "pan_mad1": None,
+                   "pan_resid": None,
+                   "kind": "slide" if result.get("slide") else None})
+    if not result.get("slide"):
+        # Gambar bergerak (pan atas gambar diam) bisa punya median MAD
+        # normal, jadi cek kompensasi geser sebagai lapis kedua.
+        frames = _pan_frames(clip_path)
+        if frames is not None:
+            pan = pan_ratio(frames)
+            result.update(pan)
+            if (pan.get("pan_ratio") is not None
+                    and pan["pan_ratio"] <= 0.45
+                    and (pan.get("pan_mad1") or 0) >= 4.0):
+                result["slide"] = True
+                result["kind"] = "ken_burns"
+    return result
 
 
 def probe_duration(clip_path: str) -> float | None:
